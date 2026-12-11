@@ -23,6 +23,100 @@ func pullRequestPayload(action string) []byte {
 		`"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`)
 }
 
+// TestDecodePullRequestEventMapsGitHubPayload pins the transport decode:
+// GitHub sends repository, installation, and pull_request as nested
+// objects, and every field the pipeline consumes must map explicitly.
+func TestDecodePullRequestEventMapsGitHubPayload(t *testing.T) {
+	t.Parallel()
+
+	event, err := decodePullRequestEvent(pullRequestPayload("opened"))
+	if err != nil {
+		t.Fatalf("decodePullRequestEvent() error = %v", err)
+	}
+	want := PullRequestEvent{
+		InstallationID: 7,
+		Repository:     "acme/checkout",
+		Action:         "opened",
+		PRNumber:       184,
+		BaseSHA:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		HeadSHA:        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	}
+	if event != want {
+		t.Fatalf("decodePullRequestEvent() = %+v, want %+v", event, want)
+	}
+}
+
+func TestDecodePullRequestEventRejectsMissingRequiredFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+	}{
+		{name: "missing repository", body: `{"action":"opened","installation":{"id":7},"number":184,"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`},
+		{name: "missing installation", body: `{"action":"opened","repository":{"full_name":"acme/checkout"},"number":184,"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`},
+		{name: "missing number", body: `{"action":"opened","installation":{"id":7},"repository":{"full_name":"acme/checkout"},"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`},
+		{name: "missing base sha", body: `{"action":"opened","installation":{"id":7},"repository":{"full_name":"acme/checkout"},"number":184,"pull_request":{"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`},
+		{name: "missing head sha", body: `{"action":"opened","installation":{"id":7},"repository":{"full_name":"acme/checkout"},"number":184,"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}`},
+		{name: "missing action", body: `{"installation":{"id":7},"repository":{"full_name":"acme/checkout"},"number":184,"pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"head":{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`},
+		{name: "malformed json", body: `{"action":`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := decodePullRequestEvent([]byte(tt.body)); err == nil {
+				t.Fatalf("decodePullRequestEvent() accepted %s", tt.name)
+			}
+		})
+	}
+}
+
+// TestWebhookInternalFailureReturns500 proves a correctly signed,
+// well-formed pull_request event reaches evaluation and that an internal
+// failure surfaces as 500, not an implicit 200 from writing the body
+// before the status.
+func TestWebhookInternalFailureReturns500(t *testing.T) {
+	t.Parallel()
+
+	// Skeleton dependencies: every port is nil, so evaluation fails with
+	// "ports are not wired" — a deterministic internal failure.
+	handler := NewHandler(Dependencies{WebhookSecret: []byte(fixtureSecret)})
+	body := pullRequestPayload("opened")
+
+	request := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(string(body)))
+	request.Header.Set("X-GitHub-Event", "pull_request")
+	request.Header.Set("X-Hub-Signature-256", signBody(fixtureSecret, body))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 (body: %q)", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), "ports are not wired") {
+		t.Fatalf("body = %q, want the sanitized evaluation diagnostic", recorder.Body.String())
+	}
+}
+
+// TestWebhookIgnoresNonEvaluationActions proves actions other than
+// opened/synchronize are acknowledged without evaluation, even in
+// skeleton mode.
+func TestWebhookIgnoresNonEvaluationActions(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler(Dependencies{WebhookSecret: []byte(fixtureSecret)})
+	body := pullRequestPayload("closed")
+
+	request := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(string(body)))
+	request.Header.Set("X-GitHub-Event", "pull_request")
+	request.Header.Set("X-Hub-Signature-256", signBody(fixtureSecret, body))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for ignored action", recorder.Code)
+	}
+}
+
 func TestWebhookRejectsBadSignatures(t *testing.T) {
 	t.Parallel()
 
