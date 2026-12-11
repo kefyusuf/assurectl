@@ -52,6 +52,9 @@ def main() -> int:
     root.mkdir(parents=True, exist_ok=True)
 
     git(root, "init", "--initial-branch=main", "-q")
+    # The subject's canonical identity comes from the origin remote;
+    # without it the CI repository cross-check cannot match.
+    git(root, "remote", "add", "origin", "https://github.com/acme/checkout.git")
     git(root, "config", "user.name", "AssureCTL Smoke")
     git(root, "config", "user.email", "assurectl-smoke@example.invalid")
     git(root, "commit", "--allow-empty", "-m", "fixture", "-q")
