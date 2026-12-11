@@ -44,8 +44,8 @@ func NewHandler(deps Dependencies) http.Handler {
 			return
 		}
 
-		var event PullRequestEvent
-		if err := json.Unmarshal(body, &event); err != nil {
+		event, err := decodePullRequestEvent(body)
+		if err != nil {
 			http.Error(w, "parse event", http.StatusBadRequest)
 			return
 		}
@@ -56,9 +56,12 @@ func NewHandler(deps Dependencies) http.Handler {
 
 		outcome, err := EvaluatePullRequest(r.Context(), event, deps)
 		if err != nil {
-			// Diagnostics name the stage, never secret material.
-			fmt.Fprintf(w, "evaluate: %v", err)
+			// Status first: in Go the first Write commits an implicit
+			// 200, so writing the body before WriteHeader would report
+			// a failed evaluation as a successful delivery. Diagnostics
+			// name the stage, never secret material.
 			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprintf(w, "evaluate: %v", err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -67,6 +70,65 @@ func NewHandler(deps Dependencies) http.Handler {
 }
 
 const maxWebhookBodyBytes = 1 << 20
+
+// pullRequestTransport is the GitHub-shaped wire format of a
+// pull_request webhook delivery: repository, installation, and
+// pull_request are nested objects. Unknown fields are ignored; the
+// payload carries far more than the App consumes.
+type pullRequestTransport struct {
+	Action       string `json:"action"`
+	Number       int64  `json:"number"`
+	Installation struct {
+		ID int64 `json:"id"`
+	} `json:"installation"`
+	Repository struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+	PullRequest struct {
+		Base struct {
+			SHA string `json:"sha"`
+		} `json:"base"`
+		Head struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	} `json:"pull_request"`
+}
+
+// decodePullRequestEvent parses a GitHub pull_request delivery body into
+// the closed internal event, rejecting payloads that lack any field the
+// pipeline consumes.
+func decodePullRequestEvent(body []byte) (PullRequestEvent, error) {
+	var transport pullRequestTransport
+	if err := json.Unmarshal(body, &transport); err != nil {
+		return PullRequestEvent{}, err
+	}
+	missing := ""
+	switch {
+	case transport.Action == "":
+		missing = "action"
+	case transport.Installation.ID == 0:
+		missing = "installation.id"
+	case transport.Repository.FullName == "":
+		missing = "repository.full_name"
+	case transport.Number == 0:
+		missing = "number"
+	case transport.PullRequest.Base.SHA == "":
+		missing = "pull_request.base.sha"
+	case transport.PullRequest.Head.SHA == "":
+		missing = "pull_request.head.sha"
+	}
+	if missing != "" {
+		return PullRequestEvent{}, fmt.Errorf("missing required field: %s", missing)
+	}
+	return PullRequestEvent{
+		InstallationID: transport.Installation.ID,
+		Repository:     transport.Repository.FullName,
+		Action:         transport.Action,
+		PRNumber:       transport.Number,
+		BaseSHA:        transport.PullRequest.Base.SHA,
+		HeadSHA:        transport.PullRequest.Head.SHA,
+	}, nil
+}
 
 func verifySignature(secret, body []byte, header string) bool {
 	if !strings.HasPrefix(header, "sha256=") {
