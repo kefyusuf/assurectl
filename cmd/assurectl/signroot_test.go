@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,10 +18,11 @@ const signedRootFixture = `{
 func TestSignRootProducesVerifiableRoot(t *testing.T) {
 	t.Parallel()
 
-	rootPayloadPath := tempFile(t, "root-payload.json", `{
+	from, until := currentValidityRange()
+	rootPayloadPath := tempFile(t, "root-payload.json", fmt.Sprintf(`{
   "root_version": 2,
-  "issuers": [{"id": "issuer-1", "keys": [{"keyid": "ik", "ed25519_public": "AAAA"}], "valid": {"from": "2026-01-01T00:00:00Z", "until": "2027-01-01T00:00:00Z"}}]
-}`)
+  "issuers": [{"id": "issuer-1", "keys": [{"keyid": "ik", "ed25519_public": "AAAA"}], "valid": {"from": %q, "until": %q}}]
+}`, from, until))
 	keyPath := tempFile(t, "root-key.pem", "")
 	_, _, seedPEM := fixtureKeyPair(t)
 	if err := os.WriteFile(keyPath, []byte(seedPEM), 0o600); err != nil {

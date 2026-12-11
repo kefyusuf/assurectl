@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kefyusuf/assurectl/internal/domain"
 	"github.com/kefyusuf/assurectl/internal/inputmeta"
@@ -238,6 +239,7 @@ func cliWaivableFixture(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 
+	now := time.Now().UTC().Truncate(time.Second)
 	record := waiver.Record{
 		ID:           "wv-001",
 		Target:       waiver.Target{Kind: "REQUIREMENT", ID: "req-a"},
@@ -245,8 +247,8 @@ func cliWaivableFixture(t *testing.T, root string) string {
 		Reason:       "known flaky test",
 		AcceptedRisk: "retry before merge",
 		Approver:     waiver.Approver{Identity: "release-engineer", Authority: "RELEASE_MANAGER"},
-		IssuedAt:     "2026-11-01T00:00:00Z",
-		ExpiresAt:    "2026-12-01T00:00:00Z",
+		IssuedAt:     now.Add(-time.Hour).Format(time.RFC3339),
+		ExpiresAt:    now.Add(24 * time.Hour).Format(time.RFC3339),
 		Status:       domain.WaiverValid,
 	}
 	record.Digest = waiver.CanonicalDigest(record)

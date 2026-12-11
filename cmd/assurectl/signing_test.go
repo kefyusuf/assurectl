@@ -9,11 +9,30 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// currentValidityRange returns a validity range containing the current
+// time, so roots verified through the CLI (which uses time.Now()) cannot
+// expire as calendar time passes.
+func currentValidityRange() (string, string) {
+	now := time.Now().UTC().Truncate(time.Second)
+	return now.Add(-time.Hour).Format(time.RFC3339), now.Add(24 * time.Hour).Format(time.RFC3339)
+}
+
+// rootJSONFor builds a single-issuer trusted-root document whose validity
+// window contains the current time.
+func rootJSONFor(t *testing.T, public ed25519.PublicKey) string {
+	t.Helper()
+	from, until := currentValidityRange()
+	return fmt.Sprintf(`{"root_version":1,"issuers":[{"id":"test-issuer","keys":[{"keyid":"%s","ed25519_public":"%s"}],"valid":{"from":"%s","until":"%s"}}]}`,
+		keyIDOf(t, public), base64Std(t, public), from, until)
+}
 
 // keyIDOf mirrors the attestation package's deterministic key id.
 func keyIDOf(t *testing.T, public ed25519.PublicKey) string {
@@ -105,7 +124,7 @@ func TestSignReceiptProducesVerifiableAttestation(t *testing.T) {
 	}
 
 	// The attestation must verify against the matching trusted root.
-	rootJSON := `{"root_version":1,"issuers":[{"id":"test-issuer","keys":[{"keyid":"` + keyIDOf(t, public) + `","ed25519_public":"` + base64Std(t, public) + `"}],"valid":{"from":"2026-01-01T00:00:00Z","until":"2027-01-01T00:00:00Z"}}]}`
+	rootJSON := rootJSONFor(t, public)
 	rootPath := tempFile(t, "root.json", rootJSON)
 	stdout = &strings.Builder{}
 	stderr = &strings.Builder{}
@@ -155,7 +174,7 @@ func TestVerifyReceiptRejectsTamperedAttestation(t *testing.T) {
 	}
 	tamperedPath := tempFile(t, "tampered.json", string(tampered))
 
-	rootJSON := `{"root_version":1,"issuers":[{"id":"test-issuer","keys":[{"keyid":"` + keyIDOf(t, public) + `","ed25519_public":"` + base64Std(t, public) + `"}],"valid":{"from":"2026-01-01T00:00:00Z","until":"2027-01-01T00:00:00Z"}}]}`
+	rootJSON := rootJSONFor(t, public)
 	rootPath := tempFile(t, "root.json", rootJSON)
 	stdout := &strings.Builder{}
 	if code := run([]string{

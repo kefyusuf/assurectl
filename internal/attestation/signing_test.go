@@ -8,6 +8,29 @@ import (
 	"time"
 )
 
+// currentValidityWindow returns a window containing the current time, so
+// tests that verify against the wall clock (production callers pass
+// time.Now()) cannot silently expire as calendar time passes. Fixed
+// calendar windows used with time.Now() are time bombs: the waiver and
+// issuer fixtures expired on 2026-12-01 and would expire on 2027-01-01.
+func currentValidityWindow() ValidityWindow {
+	now := time.Now().UTC().Truncate(time.Second)
+	return ValidityWindow{
+		From:  now.Add(-time.Hour).Format(time.RFC3339),
+		Until: now.Add(24 * time.Hour).Format(time.RFC3339),
+	}
+}
+
+// futureValidityWindow returns a window that has not started yet, so the
+// "not yet valid" cases stay not-yet-valid regardless of when they run.
+func futureValidityWindow() ValidityWindow {
+	now := time.Now().UTC().Truncate(time.Second)
+	return ValidityWindow{
+		From:  now.Add(time.Hour).Format(time.RFC3339),
+		Until: now.Add(48 * time.Hour).Format(time.RFC3339),
+	}
+}
+
 func fixtureKey() (ed25519.PublicKey, ed25519.PrivateKey) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -36,7 +59,7 @@ func TestSignVerifyRoundTrip(t *testing.T) {
 				KeyID:         KeyID(public),
 				Ed25519Public: base64.StdEncoding.EncodeToString(public),
 			}},
-			Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+			Valid: currentValidityWindow(),
 		}},
 	}
 
@@ -133,9 +156,9 @@ func TestVerifyEnvelopeTrustRootTable(t *testing.T) {
 		name    string
 		issuers []TrustedIssuer
 	}{
-		{name: "unknown keyid", issuers: []TrustedIssuer{{ID: "i", Keys: []TrustedKey{{KeyID: "unknown", Ed25519Public: base64.StdEncoding.EncodeToString(public)}}, Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"}}}},
+		{name: "unknown keyid", issuers: []TrustedIssuer{{ID: "i", Keys: []TrustedKey{{KeyID: "unknown", Ed25519Public: base64.StdEncoding.EncodeToString(public)}}, Valid: currentValidityWindow()}}},
 		{name: "expired issuer", issuers: []TrustedIssuer{{ID: "i", Keys: []TrustedKey{keyEntry}, Valid: ValidityWindow{From: "2025-01-01T00:00:00Z", Until: "2025-06-01T00:00:00Z"}}}},
-		{name: "not yet valid", issuers: []TrustedIssuer{{ID: "i", Keys: []TrustedKey{keyEntry}, Valid: ValidityWindow{From: "2027-01-01T00:00:00Z", Until: "2028-01-01T00:00:00Z"}}}},
+		{name: "not yet valid", issuers: []TrustedIssuer{{ID: "i", Keys: []TrustedKey{keyEntry}, Valid: futureValidityWindow()}}},
 	}
 
 	for _, tt := range tests {
@@ -152,7 +175,7 @@ func TestVerifyEnvelopeTrustRootTable(t *testing.T) {
 	t.Run("malformed public key", func(t *testing.T) {
 		t.Parallel()
 
-		if err := VerifyEnvelope(envelope, rootFor([]TrustedIssuer{{ID: "i", Keys: []TrustedKey{{KeyID: KeyID(public), Ed25519Public: "not-base64!"}}, Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"}}}), time.Now()); err == nil {
+		if err := VerifyEnvelope(envelope, rootFor([]TrustedIssuer{{ID: "i", Keys: []TrustedKey{{KeyID: KeyID(public), Ed25519Public: "not-base64!"}}, Valid: currentValidityWindow()}}), time.Now()); err == nil {
 			t.Fatalf("VerifyEnvelope() accepted a malformed key")
 		}
 	})
@@ -173,7 +196,7 @@ func trustedRootFor(public ed25519.PublicKey) TrustedRoot {
 		Issuers: []TrustedIssuer{{
 			ID:    "test-issuer",
 			Keys:  []TrustedKey{{KeyID: KeyID(public), Ed25519Public: base64.StdEncoding.EncodeToString(public)}},
-			Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+			Valid: currentValidityWindow(),
 		}},
 	}
 }

@@ -31,7 +31,7 @@ func TestAcceptSignedRootHappyPath(t *testing.T) {
 	payload := rootPayloadForTest(2, []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: KeyID(pinnedPublic), Ed25519Public: base64StdEncode(pinnedPublic)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}})
 	state := rootKeyStateFor(t, map[string]ed25519.PublicKey{KeyID(pinnedPublic): pinnedPublic}, 1)
 
@@ -58,7 +58,7 @@ func TestAcceptSignedRootRejectsRollback(t *testing.T) {
 	payload := rootPayloadForTest(1, []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: KeyID(pinnedPublic), Ed25519Public: base64StdEncode(pinnedPublic)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}})
 	state := rootKeyStateFor(t, map[string]ed25519.PublicKey{KeyID(pinnedPublic): pinnedPublic}, 3)
 
@@ -84,7 +84,7 @@ func TestAcceptSignedRootRejectsSelfIntroduction(t *testing.T) {
 	payload := rootPayloadForTest(2, []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: KeyID(newPublic), Ed25519Public: base64StdEncode(newPublic)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}})
 	state := rootKeyStateFor(t, map[string]ed25519.PublicKey{KeyID(pinnedPublic): pinnedPublic}, 1)
 	document := buildSignedRootDocument(t, 2, payload, []Signature{signRootForTest(t, newPrivate, KeyID(newPublic), payload)})
@@ -108,7 +108,7 @@ func TestAcceptSignedRootRotationNeedsOldAndNew(t *testing.T) {
 	payload := rootPayloadForTest(2, []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: KeyID(newPublic), Ed25519Public: base64StdEncode(newPublic)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}})
 	state := rootKeyStateFor(t, map[string]ed25519.PublicKey{KeyID(oldPublic): oldPublic}, 1)
 
@@ -156,7 +156,7 @@ func TestAcceptSignedRootRevocationPropagates(t *testing.T) {
 	v1Issuers := []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: KeyID(revokedIssuerKey), Ed25519Public: base64StdEncode(revokedIssuerKey)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}}
 	v1Payload := rootPayloadForTest(1, v1Issuers)
 	v1State := rootKeyStateFor(t, map[string]ed25519.PublicKey{KeyID(pinnedPublic): pinnedPublic}, 0)
