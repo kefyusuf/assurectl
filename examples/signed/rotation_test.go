@@ -23,6 +23,17 @@ type rootKeyPair struct {
 	KeyID   string
 }
 
+// currentValidityWindow returns a window containing the current time, so
+// rotation fixtures verified with time.Now() cannot expire (see the
+// time-bomb note in internal/attestation tests).
+func currentValidityWindow() attestation.ValidityWindow {
+	now := time.Now().UTC().Truncate(time.Second)
+	return attestation.ValidityWindow{
+		From:  now.Add(-time.Hour).Format(time.RFC3339),
+		Until: now.Add(24 * time.Hour).Format(time.RFC3339),
+	}
+}
+
 func mustGenerateKey(t *testing.T) rootKeyPair {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -104,7 +115,7 @@ func buildRotationChain(t *testing.T) *rotationChainFixture {
 	fixture.Revoked = mustGenerateKey(t)
 
 	validity := func() attestation.ValidityWindow {
-		return attestation.ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"}
+		return currentValidityWindow()
 	}
 	bothIssuers := []attestation.TrustedIssuer{
 		{ID: "issuer-surviving", Keys: []attestation.TrustedKey{{KeyID: fixture.Surviving.KeyID, Ed25519Public: base64Of(fixture.Surviving.Public)}}, Valid: validity()},
@@ -200,7 +211,7 @@ func TestRotationChainRejectsRollbackAndSelfIntroduction(t *testing.T) {
 	// rejected.
 	stranger := mustGenerateKey(t)
 	v4Issuers := []attestation.TrustedIssuer{
-		{ID: "issuer-stranger", Keys: []attestation.TrustedKey{{KeyID: stranger.KeyID, Ed25519Public: base64Of(stranger.Public)}}, Valid: attestation.ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"}},
+		{ID: "issuer-stranger", Keys: []attestation.TrustedKey{{KeyID: stranger.KeyID, Ed25519Public: base64Of(stranger.Public)}}, Valid: currentValidityWindow()},
 	}
 	v4Payload := mustMarshalRoot(t, attestation.TrustedRoot{RootVersion: 4, Issuers: v4Issuers})
 	strangerDocument := mustSignedRootDocument(t, 4, v4Payload, []attestation.Signature{mustSignRoot(t, stranger, v4Payload)})

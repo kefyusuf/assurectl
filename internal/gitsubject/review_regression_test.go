@@ -163,6 +163,10 @@ func TestResolveMarksAssumeUnchangedTrackedEditDirty(t *testing.T) {
 }
 
 func TestResolvePreservesSignificantTrailingSpaceInWorktreeRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows/NTFS strips trailing spaces in directory names, so the fixture cannot exist")
+	}
+
 	parent := t.TempDir()
 	sibling := filepath.Join(parent, "repo")
 	spaced := filepath.Join(parent, "repo ")

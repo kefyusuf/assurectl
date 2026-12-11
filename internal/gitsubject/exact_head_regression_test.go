@@ -44,6 +44,10 @@ func TestResolveMarksSkipWorktreeTrackedEditDirty(t *testing.T) {
 }
 
 func TestResolveMarksExecutableBitChangeDirtyWhenCoreFilemodeDisabled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("executable-bit semantics are POSIX-specific; Windows has no exec bit")
+	}
+
 	repo := newTestRepository(t)
 	commit := commitFile(t, repo, "script.sh", "#!/bin/sh\nexit 0\n")
 	runTestGit(t, repo, "config", "--local", "core.filemode", "false")

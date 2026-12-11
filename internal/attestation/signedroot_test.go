@@ -34,7 +34,7 @@ func TestParseSignedRootAcceptsWellFormedDocument(t *testing.T) {
 	payload := rootPayloadForTest(2, []TrustedIssuer{{
 		ID:    "issuer-1",
 		Keys:  []TrustedKey{{KeyID: "issuer-key", Ed25519Public: mustIssuerKey(t, public)}},
-		Valid: ValidityWindow{From: "2026-01-01T00:00:00Z", Until: "2027-01-01T00:00:00Z"},
+		Valid: currentValidityWindow(),
 	}})
 	document := buildSignedRootDocument(t, 2, payload, []Signature{signRootForTest(t, private, "root-key", payload)})
 
