@@ -1,8 +1,14 @@
 # AssureCTL Project Status
 
-**Date:** 2026-11-13  
+**Date:** 2026-12-11  
 **Milestone:** M0–M5 complete + managed scope designed  
 **Repository:** [github.com/kefyusuf/assurectl](https://github.com/kefyusuf/assurectl)
+
+> Capability claims in this summary are governed by the owner-approved
+> [`docs/current-assurance-status.md`](docs/current-assurance-status.md)
+> baseline (invariant mapping, authority-tier distinctions, and evidence
+> required before stronger claims). If this summary and the baseline
+> conflict, the baseline and the accepted ADRs win.
 
 ## What AssureCTL does
 
