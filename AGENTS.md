@@ -30,7 +30,11 @@ Accepted ADRs and the consolidated foundation design take precedence over confli
 
 ## Scope control
 
-Implement only the active milestone. M0 does not include local `verify`, Git subject resolution, YAML parsing, command execution, a GitHub App, signing, migration generation, SaaS features, or an LLM judge.
+M0–M5 are complete. The active work boundary is post-M5 maintenance: bug fixes, verification coverage, documentation/status reconciliation, and security/quality hardening within the implemented system. Current capability claims are governed by `docs/current-assurance-status.md` (owner-approved baseline); older milestone documents are historical and do not override it or the ADRs.
+
+Managed-scope work — Sigstore keyless signing, organization policy control planes, durable evidence retention/audit search, transparency logs, hosted App service, billing — is **not** in scope until the independent adoption pilot gate (issue #38) is approved by the repository owner (decision owner for scope and for capability-claim changes). Do not add SaaS features, an LLM judge, arbitrary command execution, or new cryptographic primitives under maintenance work.
+
+Before claiming production readiness, live App enforcement, or protocol stability, produce the separate exact-revision evidence listed in `docs/current-assurance-status.md`.
 
 ## Required handoff
 

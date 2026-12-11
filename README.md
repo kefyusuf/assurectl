@@ -6,7 +6,7 @@ AssureCTL is an open, deterministic, revision-bound assurance authority for soft
 
 ## Status
 
-**M0 through M5 of the foundation roadmap are complete.** The current codebase contains:
+**M0 through M5 of the foundation roadmap are complete.** Per-capability status (implemented, tested, operationally unverified, deferred) is governed by [`docs/current-assurance-status.md`](docs/current-assurance-status.md). The current codebase contains:
 
 - a deterministic evaluator producing receipts from policy, contract, and machine-verifiable evidence;
 - `assurectl verify` for local advisory, CI-asserted, and authoritative (trusted-base) evaluation;
