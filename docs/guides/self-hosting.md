@@ -4,7 +4,7 @@ This runbook walks through running your own instance of the reference GitHub App
 
 ## 1. Prerequisites
 
-- A Go toolchain matching the repository's CI matrix;
+- Go 1.26.x or 1.27.x (the `go.mod` floor and the CI matrix) and `git` in `PATH` (worktree fetching shells out to `git`);
 - a GitHub App registration (step 2);
 - repositories whose CI produces `assurectl-evidence` artifacts containing a `.assurectl/evidence/` bundle (see the reference action and this repository's own workflow), with the OIDC token relayed in `ci-token.txt`.
 
@@ -17,21 +17,49 @@ This runbook walks through running your own instance of the reference GitHub App
 5. note the **App ID** and download the **private key** (PEM);
 6. note the **client ID** if you want it as the OIDC audience.
 
-## 3. Run the App
+## 3. Build and run the App
+
+Build both binaries from source. The flag semantics below were verified against repository revision `ef25d2727b9d5852a76da1e99b3a952b0d963545` (`main`); `TestSelfHostingGuideDocumentsExecutableWiredCommand` in `cmd/assurectl-app` pins this guide to the CLI wiring so the documented command cannot silently drift from the binary again.
 
 ```bash
-assurectl-app \
+git clone https://github.com/kefyusuf/assurectl.git
+cd assurectl
+git checkout ef25d2727b9d5852a76da1e99b3a952b0d963545
+go build -trimpath -o assurectl ./cmd/assurectl
+go build -trimpath -o assurectl-app ./cmd/assurectl-app
+```
+
+Run the App in wired mode (the mode that posts merge-gating checks):
+
+```bash
+./assurectl-app \
   --app-id 123456 \
   --private-key-path /secure/app.private-key.pem \
   --webhook-secret-path /secure/webhook-secret \
+  --api-base-url https://api.github.com \
   --remote-template 'https://github.com/%s.git' \
   --oidc-audience '<your app client id>' \
   --listen ':8080'
 ```
 
-- Without `--api-base-url` the process stays in the fail-closed skeleton mode (ports unwired): webhooks are signature-verified but evaluation fails closed. Supplying `--api-base-url` (default `https://api.github.com`) wires the real adapters.
+The two modes are explicit, and the flag default decides which one you get:
+
+- **Skeleton mode** — `--api-base-url` omitted or empty. The CLI default for `--api-base-url` is **empty**, not `https://api.github.com`. No adapters are wired: webhooks are signature-verified, but `pull_request` evaluation fails closed (`app: ports are not wired`). Use this mode only to verify that the webhook secret and endpoint are reachable.
+- **Wired mode** — `--api-base-url` set (for github.com, pass `https://api.github.com` explicitly; there is no default) and `--remote-template` set. The process exits at startup if the private key is unreadable or the remote template is missing. Wired mode is not decided by the private key alone: without `--api-base-url` the key file is not even read.
+
+Other notes:
+
 - Secrets are read from files and never logged; worktree fetches use the configured `--remote-template` only — webhook payloads never name a remote.
 - The private key never leaves the process; the App JWT lives for ten minutes and installation tokens are cached until near expiry.
+
+### Readiness and acceptance
+
+Local wiring acceptance (no GitHub installation involved):
+
+1. An unsigned or incorrectly signed `POST` to the webhook URL returns `401 invalid signature` — the listener is up and the webhook secret was loaded.
+2. A correctly HMAC-signed `ping` event (`X-GitHub-Event: ping`) returns `200` — the signature-verification path works.
+
+Neither probe distinguishes skeleton from wired mode; the mode is determined by the flags you passed and successful startup. Actual GitHub installation acceptance is separate: install the App (steps 2 and 4), open a pull request in a repository whose CI produces the evidence bundle, and confirm an `assurectl` check run posted by the App installation appears. Passing the local probes does not prove installation permissions.
 
 ## 4. Install and gate
 
@@ -47,6 +75,6 @@ assurectl-app \
 
 ## 6. Known limits
 
-- No replay protection, freshness rules, signing, or evidence retention yet (M4 and managed scope);
+- No replay protection, evidence freshness enforcement, or evidence retention yet (managed scope). CLI receipt signing exists (M4, ADR-0006), but the App does not sign its check runs; the check payload carries a receipt digest reference only;
 - the App trusts the machine it runs on: host hardening and secret management are your operational responsibility;
 - one App installation per organization is the tested shape; cross-org trust is untested.
