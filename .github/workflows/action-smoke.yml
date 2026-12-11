@@ -1,0 +1,144 @@
+name: Action smoke
+
+# Exercises the reference action's receipt-retention contract (issue #42)
+# across the outcome matrix: approved, rejected, indeterminate, and
+# no-receipt. This workflow is intentionally NOT a required status check:
+# a smoke harness that expects failures must not gate merges. The
+# required dogfooding gate remains the "Verify with own evidence" job
+# in ci.yml.
+
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - .github/workflows/action-smoke.yml
+      - .github/action-smoke/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  receipt-retention:
+    name: Receipt retention matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Scenario order matters: no-receipt runs first so that no earlier
+      # upload in this run can make its download assertion pass.
+      - name: Action (no-receipt)
+        id: action-noreceipt
+        continue-on-error: true
+        uses: ./
+        with:
+          base-ref: nonexistent-ref-smoke
+          head-ref: HEAD
+          repository: https://github.com/acme/checkout.git
+      - name: Download (no-receipt)
+        id: download-noreceipt
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-noreceipt
+      - name: Assert (no-receipt)
+        if: always()
+        run: |
+          test "${{ steps.action-noreceipt.outcome }}" = "failure" || { echo "expected action failure"; exit 1; }
+          test "${{ steps.download-noreceipt.outcome }}" = "failure" || { echo "expected no receipt artifact"; exit 1; }
+          echo "no-receipt: failed action uploaded nothing"
+
+      - name: Fixture (approved)
+        id: fixture-approved
+        run: |
+          head=$(python3 .github/action-smoke/make_fixture.py approved "$RUNNER_TEMP/fixture-approved")
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
+          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
+      - name: Action (approved)
+        id: action-approved
+        continue-on-error: true
+        uses: ./
+        with:
+          base-ref: ${{ steps.fixture-approved.outputs.head }}
+          head-ref: ${{ steps.fixture-approved.outputs.head }}
+          repository: https://github.com/acme/checkout.git
+          working-directory: ${{ runner.temp }}/fixture-approved
+      - name: Download (approved)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-approved
+      - name: Assert (approved)
+        if: always()
+        run: |
+          test "${{ steps.action-approved.outcome }}" = "success" || { echo "expected action success"; exit 1; }
+          receipt="$RUNNER_TEMP/download-approved/assurectl-receipt.json"
+          test -s "$receipt" || { echo "receipt artifact missing"; exit 1; }
+          grep -q '"completion_decision":"APPROVED"' "$receipt" || { echo "expected APPROVED receipt"; exit 1; }
+          echo "approved: receipt retained"
+
+      - name: Fixture (rejected)
+        id: fixture-rejected
+        run: |
+          head=$(python3 .github/action-smoke/make_fixture.py rejected "$RUNNER_TEMP/fixture-rejected")
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
+          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
+      - name: Action (rejected)
+        id: action-rejected
+        continue-on-error: true
+        uses: ./
+        with:
+          base-ref: ${{ steps.fixture-rejected.outputs.head }}
+          head-ref: ${{ steps.fixture-rejected.outputs.head }}
+          repository: https://github.com/acme/checkout.git
+          working-directory: ${{ runner.temp }}/fixture-rejected
+      - name: Download (rejected)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-rejected
+      - name: Assert (rejected)
+        if: always()
+        run: |
+          test "${{ steps.action-rejected.outcome }}" = "failure" || { echo "expected action failure (job must not go green)"; exit 1; }
+          receipt="$RUNNER_TEMP/download-rejected/assurectl-receipt.json"
+          test -s "$receipt" || { echo "receipt artifact missing for blocking verdict"; exit 1; }
+          grep -q '"completion_decision":"REJECTED"' "$receipt" || { echo "expected REJECTED receipt"; exit 1; }
+          echo "rejected: receipt retained despite step failure"
+
+      - name: Fixture (indeterminate)
+        id: fixture-indeterminate
+        run: |
+          head=$(python3 .github/action-smoke/make_fixture.py indeterminate "$RUNNER_TEMP/fixture-indeterminate")
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
+          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
+      - name: Action (indeterminate)
+        id: action-indeterminate
+        continue-on-error: true
+        uses: ./
+        with:
+          base-ref: ${{ steps.fixture-indeterminate.outputs.head }}
+          head-ref: ${{ steps.fixture-indeterminate.outputs.head }}
+          repository: https://github.com/acme/checkout.git
+          working-directory: ${{ runner.temp }}/fixture-indeterminate
+      - name: Download (indeterminate)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-indeterminate
+      - name: Assert (indeterminate)
+        if: always()
+        run: |
+          test "${{ steps.action-indeterminate.outcome }}" = "failure" || { echo "expected action failure (job must not go green)"; exit 1; }
+          receipt="$RUNNER_TEMP/download-indeterminate/assurectl-receipt.json"
+          test -s "$receipt" || { echo "receipt artifact missing for blocking verdict"; exit 1; }
+          grep -q '"completion_decision":"BLOCKED"' "$receipt" || { echo "expected BLOCKED receipt"; exit 1; }
+          echo "indeterminate: receipt retained despite step failure"

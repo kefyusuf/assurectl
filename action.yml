@@ -47,15 +47,34 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         set -o pipefail
+        # Buffer stdout first, and only publish it as the receipt when
+        # non-empty: a blocking verdict (REJECTED/BLOCKED) exits non-zero
+        # after emitting a receipt, which must be retained, while a
+        # crash or usage error emits nothing and must not manufacture an
+        # empty receipt file. The verifier's exit code is preserved
+        # exactly, so retaining the receipt never turns the step green.
+        receipt_tmp="$(mktemp)"
+        exit_code=0
         assurectl verify --ci \
           --base "${{ inputs.base-ref }}" \
           --head "${{ inputs.head-ref }}" \
           --repository "${{ inputs.repository }}" \
           --waivers "${{ inputs.waivers-path }}" \
           --trusted-base="${{ inputs.trusted-base }}" \
-          | tee "$GITHUB_WORKSPACE/assurectl-receipt.json"
+          | tee "$receipt_tmp" || exit_code=$?
+        if [ -s "$receipt_tmp" ]; then
+          cp "$receipt_tmp" "$GITHUB_WORKSPACE/assurectl-receipt.json"
+        fi
+        exit "$exit_code"
     - name: Upload the receipt
+      # always(): a blocking verification fails the step above, but its
+      # receipt is exactly the evidence reviewers need. The hashFiles
+      # guard keeps crashed/empty runs (no receipt file) from uploading
+      # a misleading artifact. overwrite: repeated calls in one job
+      # replace the previous run's receipt instead of failing.
+      if: always() && hashFiles('assurectl-receipt.json') != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: assurectl-receipt
         path: assurectl-receipt.json
+        overwrite: true
