@@ -174,6 +174,19 @@ func TestResolveMarksSymlinkTypeChangeDirtyWhenCoreSymlinksDisabled(t *testing.T
 }
 
 func TestResolveRejectsStatCacheWeakeningFalseClean(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// POSIX-specific: this attack relies on ctime changing when a
+		// file is overwritten in place. On Windows/NTFS git's ctime is
+		// the file creation time, which an in-place overwrite does not
+		// change, so size+mtime+ctime can all match the index while
+		// content differs — no stat-based check can distinguish it
+		// (only git's racy-clean window sometimes does, observed
+		// flaking on windows-latest). The resolver's -c overrides are
+		// still applied on Windows; only this fixture cannot express
+		// the attack there.
+		t.Skip("stat-cache ctime attack is POSIX-specific; Windows git ctime is creation time")
+	}
+
 	repo := newTestRepository(t)
 	commit := commitFile(t, repo, "tracked.txt", "AAAA\n")
 	tracked := filepath.Join(repo, "tracked.txt")
