@@ -48,10 +48,11 @@ cosign verify-blob \
 # 2. Binary integrity against the signed checksums
 sha256sum --check --ignore-missing checksums.txt   # or: grep <binary> checksums.txt | sha256sum -c -
 
-# 3. Build provenance for your binary (attested over checksums.txt,
-#    which lists this binary's digest; also shown in the GitHub UI's
-#    attestation panel on the release)
-gh attestation verify assurectl_linux_amd64 --repo kefyusuf/assurectl \
+# 3. Build provenance. The attestation subject is checksums.txt (which
+#    lists your binary's digest), so verify that file; the binary is
+#    covered via its digest line. Also shown in the GitHub UI's
+#    attestation panel on the release.
+gh attestation verify checksums.txt --repo kefyusuf/assurectl \
   --signer-workflow kefyusuf/assurectl/.github/workflows/release.yml
 ```
 

@@ -41,7 +41,7 @@ runs:
         go-version: ${{ inputs.go-version }}
     - name: Install AssureCTL at the pinned revision
       shell: bash
-      run: go install github.com/kefyusuf/assurectl/cmd/assurectl@56c95b2197840fe11f263bde4ea0e31e4e313230
+      run: go install github.com/kefyusuf/assurectl/cmd/assurectl@v0.1.0
     - name: Verify and record the receipt
       shell: bash
       working-directory: ${{ inputs.working-directory }}
