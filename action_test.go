@@ -43,4 +43,25 @@ func TestReferenceActionShape(t *testing.T) {
 	if strings.Contains(document, "continue-on-error: true") {
 		t.Fatalf("action masks failures with continue-on-error:\n%s", document)
 	}
+
+	// Receipt retention (issue #42): a blocking verdict still emits a
+	// receipt, and it must be uploaded even though the verify step
+	// failed. The upload step therefore runs under always() guarded by
+	// the receipt file actually existing, the verify step copies output
+	// to the receipt path only when non-empty (a crash before emission
+	// must not manufacture an empty receipt), and the verify step's exit
+	// code is preserved exactly so retention never turns the job green.
+	for _, required := range []string{
+		"if: always() && hashFiles('assurectl-receipt.json') != ''",
+		`[ -s "$receipt_tmp" ]`,
+		`exit "$exit_code"`,
+		"overwrite: true",
+	} {
+		if !strings.Contains(document, required) {
+			t.Fatalf("receipt-retention guarantee %q missing from action.yml:\n%s", required, document)
+		}
+	}
+	if strings.Contains(document, `tee "$GITHUB_WORKSPACE/assurectl-receipt.json"`) {
+		t.Fatalf("verify step tees directly to the receipt path, manufacturing an empty receipt on early failure:\n%s", document)
+	}
 }
