@@ -1,7 +1,7 @@
 # Post-M5 OSS Adoption Pilot — Validation Plan
 
-**Status:** Proposed — awaiting owner approval (issue #38). No managed
-infrastructure is authorized by this document.
+**Status:** Executed 2026-12-12 — gate outcome **Pivot** (see Pilot log
+below). No managed infrastructure is authorized by this document.
 **Decision owner:** repository owner.
 **Related:** `docs/superpowers/specs/2026-11-11-managed-scope-design.md`
 (draft proposal, remains a proposal), `docs/current-assurance-status.md`.
@@ -104,9 +104,46 @@ not a “proceed” signal — demand is measured by the friction/cost log.
 
 - [x] Owner approval of this plan (2026-12-12 — execution approved; disposable consumer path chosen over local-only)
 - [x] Consumer repository created: [kefyusuf/assurectl-pilot-consumer](https://github.com/kefyusuf/assurectl-pilot-consumer) (public, synthetic code only, initial commit `8077929`)
-- [ ] Owner steps pending: register GitHub App (guide §2, incl. `pull_requests: read` + workflow_run subscription), install on the pilot repository, set `ASSURECTL_OIDC_AUDIENCE` repository variable, branch protection requiring `assurectl`, run `assurectl-app` locally wired with tunnel up
-- [ ] Pilot executed; log linked:
-- [ ] Pilot executed; log linked:
-- [ ] Friction metrics recorded (time-to-first-receipt, doc defects):
-- [ ] Gate outcome: **Proceed / Pivot / Stop** (with rationale):
-- [ ] Cleanup completed (disposable repo removed/archived):
+- [x] Owner steps completed: GitHub App registered (permissions incl.
+  `pull_requests: read`, Pull request + workflow_run subscriptions), installed
+  on the pilot repository, `ASSURECTL_OIDC_AUDIENCE` variable set, branch
+  protection requiring `assurectl` applied after the first check posted,
+  `assurectl-app` run locally wired behind a quick tunnel
+- [x] Pilot executed (2026-12-12): case 1 passing PR
+  [merged](https://github.com/kefyusuf/assurectl-pilot-consumer/pull/1)
+  (`assurectl` success — PASSED/APPROVED, ADVISORY tier); case 2 failing PR
+  [closed unmerged](https://github.com/kefyusuf/assurectl-pilot-consumer/pull/2)
+  (FAILED verdict; merge attempt refused, `mergeStateStatus=BLOCKED`);
+  case 3 timing race observed live (initial "evidence unavailable" failed
+  check → automatic re-evaluation to success on `workflow_run` completion
+  and on branch update)
+- [x] Friction metrics recorded (below):
+- [x] Gate outcome: **Pivot** (rationale below)
+- [x] Cleanup completed: pilot repository archived (read-only evidence retained)
+
+## Pilot log (executed 2026-12-12)
+
+Technical feasibility is proven end-to-end with real GitHub: a
+self-hosted App gated real pull requests — passing merged, failing
+blocked by required check, timing race self-healed. Adoption friction
+was high: first successful check took ~90 minutes of wall-clock with
+remote guidance (several pauses), exceeding the ≤60-minute unaided
+threshold, and multiple steps were not discoverable from the docs
+alone. Gate criteria therefore land on **Pivot**: fix the friction
+below, re-pilot, and only then reconsider managed investment. No
+managed infrastructure is approved by this pilot.
+
+| # | Friction / defect | Severity | Disposition |
+|---|---|---|---|
+| F1 | Run command placeholders (`<APP_ID>`) fail verbatim in PowerShell (`<` is reserved); backtick continuations are fragile to paste | Medium | Guide: single-line form + explicit replace-values warning |
+| F2 | Secret/key *file creation* was not a numbered guide step; first run died on missing `webhook-secret.txt` | Medium | Guide: prepare-files step, exact filenames, no-trailing-newline warning |
+| F3 | Quick-tunnel hostname rotates per restart; registered webhook URL silently went stale (root cause of the first failed deliveries) | High | Guide: tunnel-restart warning + update-URL step |
+| F4 | App ID / private-key mismatch → `installation token exchange failed with status 401` on every delivery | Medium | Guide troubleshooting entry; resolved by regenerating the key |
+| F5 | **Producer example bug**: envelope bound to `GITHUB_SHA` (ephemeral merge commit on PR runs) → evidence STALE → INDETERMINATE verdict on first real evaluation | **High** | Fixed: bind `pull_request.head.sha` in `examples/app-producer/ci.yml` + README pitfall note |
+| F6 | **Design gap**: GitHub OIDC `sha` claim for `pull_request` workflows is the merge SHA, so `AUTHORITATIVE` is unreachable for PR producers (App caps at ADVISORY — fail-closed and safe, but the top tier needs a merge-commit-aware validation design) | Medium | Follow-up issue; requires ADR before any validation change |
+| F7 | App prints nothing on startup — silence looks like a hang; second instance fails with bind error (the only signal) | Low | Guide readiness note |
+
+Costs: negligible GitHub Actions minutes (disposable repo), free-tier
+tunnel, ~2 operator-hours including guided troubleshooting. Comprehension
+check passed by pilot end (operator diagnosed the 401 delivery error from
+Recent Deliveries unprompted).
