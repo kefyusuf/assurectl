@@ -100,7 +100,7 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 - Releases: v0.1.0 published and independently verified (keyless
   Sigstore signature + SLSA provenance + SBOM; `docs/releasing.md`)
 - Adoption pilot: owner App registration steps pending (issue #38)
-- Private vulnerability reporting: enable in Settings → Security (issue #62)
+- Private vulnerability reporting: enabled and API-verified (issue #62)
 
 ## Guides
 
