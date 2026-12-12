@@ -117,6 +117,70 @@ func TestWebhookIgnoresNonEvaluationActions(t *testing.T) {
 	}
 }
 
+func workflowRunPayload(action string) []byte {
+	return []byte(`{"action":"` + action + `","installation":{"id":7},"repository":{"full_name":"acme/checkout"},` +
+		`"workflow_run":{"id":9001,"head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","conclusion":"success"}}`)
+}
+
+// TestDecodeWorkflowRunEventMapsGitHubPayload pins the workflow_run
+// transport decode used for bounded re-evaluation (#43).
+func TestDecodeWorkflowRunEventMapsGitHubPayload(t *testing.T) {
+	t.Parallel()
+
+	event, err := decodeWorkflowRunEvent(workflowRunPayload("completed"))
+	if err != nil {
+		t.Fatalf("decodeWorkflowRunEvent() error = %v", err)
+	}
+	want := WorkflowRunEvent{
+		InstallationID: 7,
+		Repository:     "acme/checkout",
+		Action:         "completed",
+		HeadSHA:        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	}
+	if event != want {
+		t.Fatalf("decodeWorkflowRunEvent() = %+v, want %+v", event, want)
+	}
+}
+
+// TestWebhookWorkflowRunCompletedReachesEvaluation proves a completed
+// workflow_run delivery is routed to re-evaluation (which fails closed
+// with 500 in skeleton mode instead of being silently ignored).
+func TestWebhookWorkflowRunCompletedReachesEvaluation(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler(Dependencies{WebhookSecret: []byte(fixtureSecret)})
+	body := workflowRunPayload("completed")
+
+	request := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(string(body)))
+	request.Header.Set("X-GitHub-Event", "workflow_run")
+	request.Header.Set("X-Hub-Signature-256", signBody(fixtureSecret, body))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 from unwired evaluation (body: %q)", recorder.Code, recorder.Body.String())
+	}
+}
+
+// TestWebhookWorkflowRunNonCompletedIgnored proves non-completed
+// workflow_run actions are acknowledged without evaluation.
+func TestWebhookWorkflowRunNonCompletedIgnored(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler(Dependencies{WebhookSecret: []byte(fixtureSecret)})
+	body := workflowRunPayload("requested")
+
+	request := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(string(body)))
+	request.Header.Set("X-GitHub-Event", "workflow_run")
+	request.Header.Set("X-Hub-Signature-256", signBody(fixtureSecret, body))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for ignored action", recorder.Code)
+	}
+}
+
 func TestWebhookRejectsBadSignatures(t *testing.T) {
 	t.Parallel()
 

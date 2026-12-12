@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -180,6 +181,13 @@ func base64URL(data []byte) string {
 
 const evidenceArtifactName = "assurectl-evidence"
 
+// ErrEvidenceUnavailable marks the transient producer states where no
+// evidence can exist yet: no workflow run for the head revision, or the
+// run has not uploaded the evidence artifact. The pipeline treats it
+// distinctly from transport/auth failures (visible failed check plus
+// bounded re-evaluation, #43).
+var ErrEvidenceUnavailable = errors.New("app: evidence unavailable")
+
 // PostCheck implements CheckPoster: it posts the check run for the pull
 // request's head SHA using an installation token.
 func (c *githubClient) PostCheck(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string, payload CheckPayload) error {
@@ -260,6 +268,41 @@ func (c *githubClient) EvidenceBundle(ctx context.Context, installation int64, r
 	return bundle, ciToken, nil
 }
 
+// PullRequestForCommit implements PullRequestResolver via the
+// commit-associated pull requests endpoint. When several pull requests
+// share the commit, the first listed is evaluated; the rest still gate
+// on their own pull_request events.
+func (c *githubClient) PullRequestForCommit(ctx context.Context, installationID int64, repository, headSHA string) (PullRequestEvent, bool, error) {
+	token, err := c.installationToken(ctx, installationID)
+	if err != nil {
+		return PullRequestEvent{}, false, fmt.Errorf("app: resolve pull request: %w", err)
+	}
+	var listing []struct {
+		Number int64 `json:"number"`
+		Base   struct {
+			SHA string `json:"sha"`
+		} `json:"base"`
+		Head struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	}
+	if err := c.getJSON(ctx, token, fmt.Sprintf("/repos/%s/commits/%s/pulls", repository, headSHA), &listing); err != nil {
+		return PullRequestEvent{}, false, fmt.Errorf("app: resolve pull request: %w", err)
+	}
+	if len(listing) == 0 {
+		return PullRequestEvent{}, false, nil
+	}
+	first := listing[0]
+	return PullRequestEvent{
+		InstallationID: installationID,
+		Repository:     repository,
+		Action:         "synchronize",
+		PRNumber:       first.Number,
+		BaseSHA:        first.Base.SHA,
+		HeadSHA:        first.Head.SHA,
+	}, true, nil
+}
+
 func (c *githubClient) headRunID(ctx context.Context, token, repository, headSHA string) (int64, error) {
 	var listing struct {
 		Runs []struct {
@@ -270,7 +313,7 @@ func (c *githubClient) headRunID(ctx context.Context, token, repository, headSHA
 		return 0, err
 	}
 	if len(listing.Runs) == 0 {
-		return 0, fmt.Errorf("no workflow run for head %s", headSHA)
+		return 0, fmt.Errorf("%w: no workflow run for head %s", ErrEvidenceUnavailable, headSHA)
 	}
 	return listing.Runs[0].ID, nil
 }
@@ -290,7 +333,7 @@ func (c *githubClient) evidenceArtifactID(ctx context.Context, token, repository
 			return artifact.ID, nil
 		}
 	}
-	return 0, fmt.Errorf("artifact %q not found for run %d", evidenceArtifactName, runID)
+	return 0, fmt.Errorf("%w: artifact %q not found for run %d", ErrEvidenceUnavailable, evidenceArtifactName, runID)
 }
 
 func (c *githubClient) downloadArtifact(ctx context.Context, token, repository string, artifactID int64) ([]byte, error) {

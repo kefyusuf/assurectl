@@ -4,6 +4,24 @@ import (
 	"context"
 )
 
+// WorkflowRunEvent is the closed view of the GitHub workflow_run fields
+// the App consumes for bounded re-evaluation: when a producer workflow
+// run completes, the App re-resolves the associated pull request and
+// evaluates it again (#43).
+type WorkflowRunEvent struct {
+	InstallationID int64
+	Repository     string // "owner/name"
+	Action         string
+	HeadSHA        string
+}
+
+// PullRequestResolver finds the pull request associated with a commit.
+// It backs workflow_run re-evaluation, whose payload carries no pull
+// request reference.
+type PullRequestResolver interface {
+	PullRequestForCommit(ctx context.Context, installationID int64, repository, headSHA string) (PullRequestEvent, bool, error)
+}
+
 // PullRequestEvent is the closed view of the GitHub webhook fields the App
 // consumes.
 type PullRequestEvent struct {

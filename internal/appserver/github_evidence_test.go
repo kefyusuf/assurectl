@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kefyusuf/assurectl/internal/domain"
 )
 
 // fixtureEvidenceZip builds an in-memory zip archive with the given files.
@@ -120,6 +123,174 @@ func TestEvidenceSourceMaterializesBundle(t *testing.T) {
 	}
 	if ciToken != "oidc-token-value" {
 		t.Fatalf("ciToken = %q", ciToken)
+	}
+}
+
+// TestEvidenceUnavailableWrapsSentinel proves the not-yet-available
+// producer stages (no workflow run for the head, or no artifact in the
+// run) are distinguishable from transport/auth failures.
+func TestEvidenceUnavailableWrapsSentinel(t *testing.T) {
+	t.Parallel()
+
+	pemBytes, _ := fixturePEM(t)
+	for name, runsBody := range map[string]string{
+		"no workflow run":      `{"workflow_runs":[]}`,
+		"run without artifact": `{"workflow_runs":[{"id":9001}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/app/installations/7/access_tokens" {
+					w.WriteHeader(http.StatusCreated)
+					_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_fixture", "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339)})
+					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/artifacts") {
+					_, _ = w.Write([]byte(`{"artifacts":[{"id":55,"name":"some-other-artifact"}]}`))
+					return
+				}
+				_, _ = w.Write([]byte(runsBody))
+			}))
+			defer server.Close()
+
+			client, err := NewGitHubClient(GitHubConfig{APIBaseURL: server.URL, AppID: 42, PrivateKeyPEM: pemBytes})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = client.EvidenceBundle(context.Background(), 7, "acme/checkout", 184, strings.Repeat("b", 40))
+			if !errors.Is(err, ErrEvidenceUnavailable) {
+				t.Fatalf("EvidenceBundle() error = %v, want ErrEvidenceUnavailable", err)
+			}
+		})
+	}
+}
+
+// TestPullRequestForCommitMapsAssociatedPR proves the workflow_run
+// re-evaluation lookup maps the commits/pulls API response onto the
+// internal event (including the base SHA the pipeline resolves from).
+func TestPullRequestForCommitMapsAssociatedPR(t *testing.T) {
+	t.Parallel()
+
+	pemBytes, _ := fixturePEM(t)
+	headSHA := strings.Repeat("b", 40)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app/installations/7/access_tokens" {
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_fixture", "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339)})
+			return
+		}
+		if r.URL.Path == "/repos/acme/checkout/commits/"+headSHA+"/pulls" {
+			_, _ = w.Write([]byte(`[{"number":184,"base":{"sha":"` + strings.Repeat("a", 40) + `"},"head":{"sha":"` + headSHA + `"}}]`))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/pulls") {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	client, err := NewGitHubClient(GitHubConfig{APIBaseURL: server.URL, AppID: 42, PrivateKeyPEM: pemBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	event, found, err := client.PullRequestForCommit(context.Background(), 7, "acme/checkout", headSHA)
+	if err != nil || !found {
+		t.Fatalf("PullRequestForCommit() = %+v, found=%v, err=%v", event, found, err)
+	}
+	if event.PRNumber != 184 || event.BaseSHA != strings.Repeat("a", 40) || event.HeadSHA != headSHA || event.InstallationID != 7 {
+		t.Fatalf("event = %+v", event)
+	}
+
+	_, found, err = client.PullRequestForCommit(context.Background(), 7, "acme/checkout", strings.Repeat("c", 40))
+	if err != nil || found {
+		t.Fatalf("unknown commit: found=%v err=%v, want not-found", found, err)
+	}
+}
+
+// TestProducerExampleArtifactMatchesAppContract proves the published
+// producer example (examples/app-producer/ci.yml) uploads the exact
+// artifact name and zip layout the real App adapters consume, end to
+// end through EvidenceBundle -> pipeline -> PostCheck against a fake
+// GitHub API (transport only; all AssureCTL adapters are real).
+func TestProducerExampleArtifactMatchesAppContract(t *testing.T) {
+	t.Parallel()
+
+	example, err := os.ReadFile(filepath.Join("..", "..", "examples", "app-producer", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(example), "name: "+evidenceArtifactName) {
+		t.Fatalf("producer example must upload artifact %q:\n%s", evidenceArtifactName, example)
+	}
+	if strings.Contains(string(example), evidenceArtifactName+"-") {
+		t.Fatalf("producer example must not suffix artifact name %q", evidenceArtifactName)
+	}
+
+	root, base, head, _ := skeletonFixture(t, domain.OutcomePassed)
+	envelopeBytes, err := os.ReadFile(filepath.Join(root, ".assurectl", "evidence", "unit-tests.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifactBytes, err := os.ReadFile(filepath.Join(root, ".assurectl", "evidence", "artifacts", "unit.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipBytes := fixtureEvidenceZip(t, map[string]string{
+		"unit-tests.json":     string(envelopeBytes),
+		"artifacts/unit.json": string(artifactBytes),
+		"ci-token.txt":        "",
+	})
+
+	pemBytes, _ := fixturePEM(t)
+	var postedConclusion string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_fixture", "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339)})
+		case r.URL.Path == "/repos/acme/checkout/actions/runs":
+			_, _ = w.Write([]byte(`{"workflow_runs":[{"id":9001}]}`))
+		case r.URL.Path == "/repos/acme/checkout/actions/runs/9001/artifacts":
+			_, _ = w.Write([]byte(`{"artifacts":[{"id":55,"name":"` + evidenceArtifactName + `"}]}`))
+		case strings.HasSuffix(r.URL.Path, "/zip"):
+			_, _ = w.Write(zipBytes)
+		case r.URL.Path == "/repos/acme/checkout/check-runs":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			postedConclusion, _ = body["conclusion"].(string)
+			w.WriteHeader(http.StatusCreated)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client, err := NewGitHubClient(GitHubConfig{APIBaseURL: server.URL, AppID: 42, PrivateKeyPEM: pemBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := Dependencies{
+		WorktreeSource: skeletonWorktreeSource{root: root},
+		EvidenceSource: client,
+		CheckPoster:    client,
+		Now:            func() time.Time { return skeletonInstant },
+	}
+	outcome, err := EvaluatePullRequest(context.Background(), PullRequestEvent{
+		InstallationID: 7,
+		Repository:     "acme/checkout",
+		Action:         "opened",
+		PRNumber:       184,
+		BaseSHA:        base,
+		HeadSHA:        head,
+	}, deps)
+	if err != nil {
+		t.Fatalf("EvaluatePullRequest() error = %v", err)
+	}
+	if outcome.Payload.Conclusion != "success" || postedConclusion != "success" {
+		t.Fatalf("conclusions: outcome=%q posted=%q, want success", outcome.Payload.Conclusion, postedConclusion)
 	}
 }
 
