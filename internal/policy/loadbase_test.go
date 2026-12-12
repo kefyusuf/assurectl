@@ -88,11 +88,6 @@ func TestLoadBaseDigestMatchesLocalForSameBytes(t *testing.T) {
 	}
 }
 
-func headOf(t *testing.T, dir string) string {
-	t.Helper()
-	return baseRunGit(t, dir, "rev-parse", "HEAD")
-}
-
 func TestLoadBaseFailsClosed(t *testing.T) {
 	t.Parallel()
 

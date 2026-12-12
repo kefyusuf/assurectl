@@ -37,7 +37,7 @@ func LoadVectors(t *testing.T, dir string) []NamedVector {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name())) // #nosec G304 -- test-only harness: dir is the in-repo conformance directory and entry names come from ReadDir, never from document content.
 		if err != nil {
 			t.Fatalf("read vector %s: %v", entry.Name(), err)
 		}

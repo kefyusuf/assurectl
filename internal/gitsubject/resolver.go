@@ -347,7 +347,7 @@ func runGit(ctx context.Context, worktree string, args ...string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, gitExecutable, commandArgs...)
+	cmd := exec.CommandContext(ctx, gitExecutable, commandArgs...) // #nosec G204 -- gitExecutable is resolved by trustedGitExecutable (fixed allowlist); args pass as an argument list (no shell) with a sanitized environment.
 	cmd.Env = sanitizedGitEnvironment(os.Environ())
 	output, err := cmd.Output()
 	if err == nil {

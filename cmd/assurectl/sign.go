@@ -70,7 +70,7 @@ func runSignReceipt(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return signError("encode attestation", err, stderr)
 	}
-	if err := os.WriteFile(*out, document, 0o600); err != nil {
+	if err := os.WriteFile(*out, document, 0o600); err != nil { // #nosec G703 -- *out is the operator-supplied --out flag: a CLI-local write with the same trust as shell redirection by the same operator.
 		return signError("write attestation", err, stderr)
 	}
 	fmt.Fprintf(stdout, "signed receipt for change set %s\n", subject.Subject.ChangeSetDigest)

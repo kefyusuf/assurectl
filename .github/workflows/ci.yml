@@ -156,3 +156,57 @@ jobs:
           else
             echo "AssureCTL verify did not produce a receipt" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Reference-action binary pin is not stale
+        shell: bash
+        run: |
+          pin=$(grep -oE 'assurectl/cmd/assurectl@[0-9a-f]{40}' action.yml | head -1 | cut -d@ -f2)
+          test -n "$pin" || { echo "action.yml binary pin not found"; exit 1; }
+          git merge-base --is-ancestor "$pin" HEAD || { echo "action.yml pins retired revision $pin (not an ancestor of HEAD); bump the pin deliberately"; exit 1; }
+          echo "action pin $pin is an ancestor of HEAD"
+      - name: Vulnerability scan (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - name: Static analysis (staticcheck)
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: Security lint (gosec)
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 ./...
+
+  test-windows:
+    name: Test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      # No -race on Windows: the race detector needs a C compiler that
+      # is not guaranteed on the runner image. Linux jobs run -race.
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...

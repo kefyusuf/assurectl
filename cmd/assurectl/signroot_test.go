@@ -8,13 +8,6 @@ import (
 	"testing"
 )
 
-const signedRootFixture = `{
-  "root_version": 2,
-  "payloadType": "https://assurectl.dev/trusted-root/v1",
-  "payload": "PLACEHOLDER",
-  "signatures": [{"keyid": "root-key", "sig": "PLACEHOLDER"}]
-}`
-
 func TestSignRootProducesVerifiableRoot(t *testing.T) {
 	t.Parallel()
 
