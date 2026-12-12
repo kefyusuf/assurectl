@@ -6,14 +6,14 @@ This runbook walks through running your own instance of the reference GitHub App
 
 - Go 1.26.x or 1.27.x (the `go.mod` floor and the CI matrix) and `git` in `PATH` (worktree fetching shells out to `git`);
 - a GitHub App registration (step 2);
-- repositories whose CI produces `assurectl-evidence` artifacts containing a `.assurectl/evidence/` bundle (see the reference action and this repository's own workflow), with the OIDC token relayed in `ci-token.txt`.
+- repositories whose CI produces an artifact named exactly `assurectl-evidence` containing a `.assurectl/evidence/` bundle at the zip root, with the OIDC token relayed in `ci-token.txt` — use the runnable producer example in [`examples/app-producer/`](../../examples/app-producer/README.md) (the reference action uploads a *receipt*, and this repository's matrix workflow uploads suffixed names; neither matches the App contract).
 
 ## 2. Register the App
 
 1. GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**;
 2. set the webhook URL to your `assurectl-app` endpoint (`https://your-host/webhook`) and a webhook secret;
-3. grant **Repository permissions**: `checks: read & write`, `contents: read`, `actions: read`;
-4. subscribe to **Pull request** events;
+3. grant **Repository permissions**: `checks: read & write`, `contents: read`, `actions: read`, `pull_requests: read` (the last resolves the pull request behind a completed workflow run);
+4. subscribe to **Pull request** and **workflow_run** events (workflow_run drives bounded re-evaluation when evidence was not yet available);
 5. note the **App ID** and download the **private key** (PEM);
 6. note the **client ID** if you want it as the OIDC audience.
 
@@ -68,6 +68,15 @@ Neither probe distinguishes skeleton from wired mode; the mode is determined by 
 3. keep the repository's own workflow verification (the reference action) as developer feedback; the App's check is the merge authority.
 
 ## 5. What the check claims
+
+Timing: evidence exists only after the producer workflow uploads it. If a
+pull request event arrives first, the App posts a visible **failed** check
+(“evidence unavailable”) — never a silent pass, never an absent check.
+When the producer workflow run completes, the App receives a
+`workflow_run` event, resolves the associated pull request, and
+re-evaluates automatically; a later `synchronize` also re-evaluates. See
+[`examples/app-producer/README.md`](../../examples/app-producer/README.md)
+for the producer contract and timing in detail.
 
 - `AUTHORITATIVE`: the gate documents came from the pull request's base revision, the evidence bundle was bound to the head revision, and the producing workflow presented a valid GitHub Actions OIDC token whose `repository`/`sha` claims matched the resolved subject;
 - `ADVISORY` (capped): any failure in that OIDC validation — the check text and receipt say so;

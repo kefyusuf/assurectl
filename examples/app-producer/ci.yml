@@ -1,0 +1,100 @@
+# Minimal producer workflow for the AssureCTL App evidence contract.
+#
+# Copy this file to .github/workflows/ci.yml in the repository the App
+# will gate, and set the ASSURECTL_OIDC_AUDIENCE repository variable to
+# the App's client ID (Settings -> GitHub Apps -> your app -> Client ID).
+# See README.md in this directory for the artifact shape and timing.
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write # required to mint the GitHub Actions OIDC token relayed to the App
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run tests and capture output
+        id: test
+        shell: bash
+        run: |
+          set +e
+          mkdir -p .assurectl/evidence/artifacts
+          go test ./... > .assurectl/evidence/artifacts/test-output.txt 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          set -e
+
+      - name: Emit evidence envelope and relay the OIDC token
+        shell: bash
+        run: |
+          set -e
+          log=".assurectl/evidence/artifacts/test-output.txt"
+          digest=$(sha256sum "$log" | cut -d' ' -f1)
+          test_exit="${{ steps.test.outputs.exit }}"
+          status=PASSED
+          if [ "$test_exit" -ne 0 ]; then status=FAILED; fi
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > .assurectl/evidence/ci-tests.json <<EOF
+          {
+            "schema_version": "assurectl/evidence-envelope/v0",
+            "id": "ev-ci-tests",
+            "type": "test-result",
+            "subject": {
+              "repository_uri": "github.com/${GITHUB_REPOSITORY}",
+              "revision": "${GITHUB_SHA}"
+            },
+            "producer": {
+              "type": "github-actions",
+              "identity": "repo:${GITHUB_REPOSITORY}:ref:${GITHUB_REF}",
+              "workflow": ".github/workflows/ci.yml",
+              "workflow_revision": "${GITHUB_WORKFLOW_SHA}"
+            },
+            "invocation": {
+              "command_id": "go.test.ci",
+              "started_at": "$started",
+              "finished_at": "$finished"
+            },
+            "outcome": {
+              "status": "$status",
+              "exit_code": $test_exit
+            },
+            "artifact": {
+              "uri": "artifacts/test-output.txt",
+              "digest": {
+                "algorithm": "sha256",
+                "value": "$digest"
+              },
+              "media_type": "text/plain"
+            }
+          }
+          EOF
+          # Relay a GitHub Actions OIDC token for the App to validate the
+          # producer identity. The token is short-lived and audience-bound;
+          # the App never trusts the envelope's claimed identity without it.
+          curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$ASSURECTL_OIDC_AUDIENCE" \
+            | sed -n 's/.*"value":"\([^"]*\)".*/\1/p' > .assurectl/evidence/ci-token.txt
+          test -s .assurectl/evidence/ci-token.txt
+
+      # The artifact name and layout are the App contract: exactly
+      # "assurectl-evidence", containing the .assurectl/evidence/
+      # contents at the zip root. if: always() so evidence exists even
+      # when tests fail (a FAILED outcome is evidence, not absence).
+      - name: Upload evidence for the AssureCTL App
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assurectl-evidence
+          path: .assurectl/evidence/
+          if-no-files-found: error

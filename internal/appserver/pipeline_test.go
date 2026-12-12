@@ -154,6 +154,45 @@ func TestPipelineApprovesWithValidatedProducer(t *testing.T) {
 	}
 }
 
+// unavailableEvidenceSource mimics the real adapter before the producer
+// workflow has uploaded its artifact.
+type unavailableEvidenceSource struct{}
+
+func (unavailableEvidenceSource) EvidenceBundle(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string) (string, string, error) {
+	return "", "", ErrEvidenceUnavailable
+}
+
+// TestPipelinePostsVisibleFailureWhenEvidenceUnavailable proves that a
+// not-yet-available evidence bundle produces a visible failed check via
+// the CheckPoster instead of failing the webhook with no check at all.
+func TestPipelinePostsVisibleFailureWhenEvidenceUnavailable(t *testing.T) {
+	t.Parallel()
+
+	root, base, head, _ := skeletonFixture(t, domain.OutcomePassed)
+	poster := &skeletonCheckPoster{}
+	deps := skeletonDeps(t, root, "", skeletonTokenValidator{}, skeletonInstant)
+	deps.EvidenceSource = unavailableEvidenceSource{}
+	deps.CheckPoster = poster
+
+	outcome, err := EvaluatePullRequest(context.Background(), PullRequestEvent{
+		InstallationID: 7,
+		Repository:     "acme/checkout",
+		Action:         "opened",
+		PRNumber:       184,
+		BaseSHA:        base,
+		HeadSHA:        head,
+	}, deps)
+	if err != nil {
+		t.Fatalf("EvaluatePullRequest() error = %v", err)
+	}
+	if outcome.Payload.Conclusion != "failure" {
+		t.Fatalf("Conclusion = %q, want failure (visible failed check)", outcome.Payload.Conclusion)
+	}
+	if len(poster.payloads) != 1 || poster.payloads[0].Conclusion != "failure" {
+		t.Fatalf("posted payloads = %+v, want one failure check", poster.payloads)
+	}
+}
+
 type skeletonTokenValidator struct {
 	claims ValidatedClaims
 	err    error

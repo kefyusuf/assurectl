@@ -2,6 +2,7 @@ package appserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -44,6 +45,20 @@ func EvaluatePullRequest(ctx context.Context, event PullRequestEvent, deps Depen
 	}
 
 	bundle, ciToken, err := deps.EvidenceSource.EvidenceBundle(ctx, event.InstallationID, event.Repository, event.PRNumber, event.HeadSHA)
+	if err != nil && errors.Is(err, ErrEvidenceUnavailable) {
+		// The producer workflow has not uploaded its evidence artifact
+		// yet (the common race: the pull request event arrives before
+		// CI finishes). Post a visible failed check instead of failing
+		// the delivery silently; re-evaluation happens when the
+		// workflow run completes (workflow_run event) or on the next
+		// pull request synchronize. Transport/auth failures still
+		// error out below — only genuine unavailability gets a check.
+		payload := evidenceUnavailablePayload()
+		if postErr := deps.CheckPoster.PostCheck(ctx, event.InstallationID, event.Repository, event.PRNumber, event.HeadSHA, payload); postErr != nil {
+			return Outcome{}, fmt.Errorf("app: post check: %w", postErr)
+		}
+		return Outcome{Payload: payload}, nil
+	}
 	if err != nil {
 		return Outcome{}, fmt.Errorf("app: materialize evidence: %w", err)
 	}
@@ -103,6 +118,44 @@ func EvaluatePullRequest(ctx context.Context, event PullRequestEvent, deps Depen
 		return Outcome{}, fmt.Errorf("app: post check: %w", err)
 	}
 	return Outcome{Payload: payload}, nil
+}
+
+// EvaluateWorkflowRun performs the bounded re-evaluation for a completed
+// workflow run: it resolves the pull request associated with the run's
+// head commit and evaluates it through the same pipeline. The boolean
+// result reports whether a pull request was associated (false means the
+// completed run does not concern any pull request, e.g. a push to main).
+// Exactly one evaluation happens per completed-run delivery; GitHub
+// redelivery after failure is GitHub's own bounded retry.
+func EvaluateWorkflowRun(ctx context.Context, event WorkflowRunEvent, deps Dependencies) (Outcome, bool, error) {
+	if deps.PullRequestResolver == nil || deps.WorktreeSource == nil || deps.EvidenceSource == nil || deps.CheckPoster == nil {
+		return Outcome{}, false, fmt.Errorf("app: ports are not wired (ADR-0010: real adapters arrive in a later slice)")
+	}
+	prEvent, found, err := deps.PullRequestResolver.PullRequestForCommit(ctx, event.InstallationID, event.Repository, event.HeadSHA)
+	if err != nil {
+		return Outcome{}, false, fmt.Errorf("app: resolve pull request for workflow run: %w", err)
+	}
+	if !found {
+		return Outcome{}, false, nil
+	}
+	outcome, err := EvaluatePullRequest(ctx, prEvent, deps)
+	return outcome, err == nil, err
+}
+
+// evidenceUnavailablePayload is the visible failed check posted while the
+// producer workflow has not uploaded its evidence artifact yet. It
+// deliberately carries no receipt reference: no receipt was built.
+func evidenceUnavailablePayload() CheckPayload {
+	return CheckPayload{
+		Name:       "assurectl",
+		Conclusion: "failure",
+		Title:      "AssureCTL: evidence unavailable",
+		Summary: fmt.Sprintf(
+			"No %q artifact from a workflow run for this head revision yet. "+
+				"The check re-evaluates automatically when the producer workflow run completes, or on the next pull request synchronize.",
+			evidenceArtifactName,
+		),
+	}
 }
 
 // buildCheckPayload maps the receipt onto the check-payload.v0 protocol:

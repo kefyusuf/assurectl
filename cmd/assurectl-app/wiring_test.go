@@ -45,7 +45,7 @@ func TestBuildDependenciesWiresRealAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildDependencies() error = %v", err)
 	}
-	if deps.WorktreeSource == nil || deps.EvidenceSource == nil || deps.CheckPoster == nil || deps.TokenValidator == nil {
+	if deps.WorktreeSource == nil || deps.EvidenceSource == nil || deps.CheckPoster == nil || deps.TokenValidator == nil || deps.PullRequestResolver == nil {
 		t.Fatalf("configured mode left ports unwired: %#v", deps)
 	}
 }
@@ -104,7 +104,7 @@ func TestSelfHostingGuideDocumentsExecutableWiredCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("documented configuration failed to wire: %v", err)
 	}
-	if deps.WorktreeSource == nil || deps.EvidenceSource == nil || deps.CheckPoster == nil || deps.TokenValidator == nil {
+	if deps.WorktreeSource == nil || deps.EvidenceSource == nil || deps.CheckPoster == nil || deps.TokenValidator == nil || deps.PullRequestResolver == nil {
 		t.Fatalf("documented configuration left ports unwired (skeleton mode): %#v", deps)
 	}
 }

@@ -15,12 +15,13 @@ import (
 // Dependencies wires the App's ports to the offline-testable core. The real
 // adapters arrive in a later slice; fixtures implement every port in tests.
 type Dependencies struct {
-	WorktreeSource WorktreeSource
-	EvidenceSource EvidenceSource
-	TokenValidator TokenValidator
-	CheckPoster    CheckPoster
-	WebhookSecret  []byte
-	Now            func() time.Time
+	WorktreeSource      WorktreeSource
+	EvidenceSource      EvidenceSource
+	TokenValidator      TokenValidator
+	CheckPoster         CheckPoster
+	PullRequestResolver PullRequestResolver
+	WebhookSecret       []byte
+	Now                 func() time.Time
 }
 
 // NewHandler builds the webhook surface. Signature verification happens
@@ -38,38 +39,121 @@ func NewHandler(deps Dependencies) http.Handler {
 		}
 
 		eventType := r.Header.Get("X-GitHub-Event")
-		if eventType != "pull_request" {
+		switch eventType {
+		case "pull_request":
+			handlePullRequest(w, r, body, deps)
+		case "workflow_run":
+			handleWorkflowRun(w, r, body, deps)
+		default:
 			// Other events are ignored, never evaluated.
 			w.WriteHeader(http.StatusOK)
-			return
 		}
-
-		event, err := decodePullRequestEvent(body)
-		if err != nil {
-			http.Error(w, "parse event", http.StatusBadRequest)
-			return
-		}
-		if event.Action != "opened" && event.Action != "synchronize" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		outcome, err := EvaluatePullRequest(r.Context(), event, deps)
-		if err != nil {
-			// Status first: in Go the first Write commits an implicit
-			// 200, so writing the body before WriteHeader would report
-			// a failed evaluation as a successful delivery. Diagnostics
-			// name the stage, never secret material.
-			w.WriteHeader(http.StatusInternalServerError)
-			fmt.Fprintf(w, "evaluate: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(outcome.Payload)
 	})
 }
 
+// handlePullRequest evaluates opened/synchronize pull request deliveries
+// and acknowledges every other action without evaluation.
+func handlePullRequest(w http.ResponseWriter, r *http.Request, body []byte, deps Dependencies) {
+	event, err := decodePullRequestEvent(body)
+	if err != nil {
+		http.Error(w, "parse event", http.StatusBadRequest)
+		return
+	}
+	if event.Action != "opened" && event.Action != "synchronize" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	outcome, err := EvaluatePullRequest(r.Context(), event, deps)
+	writeEvaluationOutcome(w, outcome, err)
+}
+
+// handleWorkflowRun re-evaluates the pull request associated with a
+// completed workflow run's head commit — the bounded re-evaluation path
+// for evidence that was not yet available when the pull request event
+// first arrived (#43). Non-completed actions and commits with no
+// associated pull request are acknowledged without evaluation.
+func handleWorkflowRun(w http.ResponseWriter, r *http.Request, body []byte, deps Dependencies) {
+	event, err := decodeWorkflowRunEvent(body)
+	if err != nil {
+		http.Error(w, "parse event", http.StatusBadRequest)
+		return
+	}
+	if event.Action != "completed" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	outcome, handled, err := EvaluateWorkflowRun(r.Context(), event, deps)
+	if err != nil {
+		writeEvaluationOutcome(w, Outcome{}, err)
+		return
+	}
+	if !handled {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	writeEvaluationOutcome(w, outcome, nil)
+}
+
+// writeEvaluationOutcome reports an evaluation result. The status is set
+// before any body write: in Go the first Write commits an implicit 200,
+// so writing the diagnostic first would report a failed evaluation as a
+// successful delivery. Diagnostics name the stage, never secret material.
+func writeEvaluationOutcome(w http.ResponseWriter, outcome Outcome, err error) {
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprintf(w, "evaluate: %v", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(outcome.Payload)
+}
+
 const maxWebhookBodyBytes = 1 << 20
+
+// workflowRunTransport is the GitHub-shaped wire format of a
+// workflow_run delivery body.
+type workflowRunTransport struct {
+	Action      string `json:"action"`
+	WorkflowRun struct {
+		HeadSHA string `json:"head_sha"`
+	} `json:"workflow_run"`
+	Installation struct {
+		ID int64 `json:"id"`
+	} `json:"installation"`
+	Repository struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+}
+
+// decodeWorkflowRunEvent parses a workflow_run delivery body into the
+// closed internal event, rejecting payloads that lack any field the
+// re-evaluation path consumes.
+func decodeWorkflowRunEvent(body []byte) (WorkflowRunEvent, error) {
+	var transport workflowRunTransport
+	if err := json.Unmarshal(body, &transport); err != nil {
+		return WorkflowRunEvent{}, err
+	}
+	missing := ""
+	switch {
+	case transport.Action == "":
+		missing = "action"
+	case transport.Installation.ID == 0:
+		missing = "installation.id"
+	case transport.Repository.FullName == "":
+		missing = "repository.full_name"
+	case transport.WorkflowRun.HeadSHA == "":
+		missing = "workflow_run.head_sha"
+	}
+	if missing != "" {
+		return WorkflowRunEvent{}, fmt.Errorf("missing required field: %s", missing)
+	}
+	return WorkflowRunEvent{
+		InstallationID: transport.Installation.ID,
+		Repository:     transport.Repository.FullName,
+		Action:         transport.Action,
+		HeadSHA:        transport.WorkflowRun.HeadSHA,
+	}, nil
+}
 
 // pullRequestTransport is the GitHub-shaped wire format of a
 // pull_request webhook delivery: repository, installation, and

@@ -51,9 +51,10 @@ func buildDependencies(config appConfig) (appserver.Dependencies, error) {
 		audience = fmt.Sprintf("%d", config.AppID)
 	}
 	return appserver.Dependencies{
-		WorktreeSource: remoteTemplateWorktreeSource{template: config.RemoteTemplate, cache: defaultWorktreeCache()},
-		EvidenceSource: client,
-		CheckPoster:    client,
+		WorktreeSource:      remoteTemplateWorktreeSource{template: config.RemoteTemplate, cache: defaultWorktreeCache()},
+		EvidenceSource:      client,
+		CheckPoster:         client,
+		PullRequestResolver: client,
 		TokenValidator: appserver.OIDCValidator{
 			Issuer:   "https://token.actions.githubusercontent.com",
 			Audience: audience,
