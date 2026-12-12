@@ -160,7 +160,7 @@ jobs:
   security:
     name: Security scan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -190,6 +190,16 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: Security lint (gosec)
         run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 ./...
+      - name: Fuzz smoke (parsers)
+        shell: bash
+        run: |
+          go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=10s ./internal/strictjson/
+          go test -run '^$' -fuzz '^FuzzDecodeEnvelope$' -fuzztime=10s ./internal/evidence/
+          go test -run '^$' -fuzz '^FuzzParseEnvelope$' -fuzztime=10s ./internal/attestation/
+          go test -run '^$' -fuzz '^FuzzParseTrustedRoot$' -fuzztime=10s ./internal/attestation/
+          go test -run '^$' -fuzz '^FuzzParseSignedRoot$' -fuzztime=10s ./internal/attestation/
+          go test -run '^$' -fuzz '^FuzzDecodePullRequestEvent$' -fuzztime=10s ./internal/appserver/
+          go test -run '^$' -fuzz '^FuzzDecodeWorkflowRunEvent$' -fuzztime=10s ./internal/appserver/
 
   test-windows:
     name: Test (Windows)
