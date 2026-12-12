@@ -1,5 +1,7 @@
 # AssureCTL
 
+[Adoption roadmap](ROADMAP.md)
+
 > Agents propose changes. AssureCTL decides what the evidence permits.
 
 AssureCTL is an open, deterministic, revision-bound assurance authority for software changes. It is being designed to evaluate whether a specific change may move to a completion state under an explicit verification contract, trusted policy, and machine-verifiable evidence.
