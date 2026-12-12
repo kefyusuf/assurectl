@@ -62,6 +62,12 @@ If the producer workflow never runs for the head (e.g. path filtering
 skips it), the failed check remains — that is the fail-closed posture,
 not a missing integration. Do not “fix” it by making the check optional.
 
+One binding pitfall (found by the #38 pilot): on `pull_request` runs,
+`GITHUB_SHA` is the ephemeral **merge commit**, not the PR head. The
+envelope's `subject.revision` must be
+`${{ github.event.pull_request.head.sha }}` or the App classifies the
+evidence as stale (`OTHER_REVISION`) and the verdict is INDETERMINATE.
+
 ## Trust note
 
 Uploaded evidence is not believed on its own. The App resolves the gate

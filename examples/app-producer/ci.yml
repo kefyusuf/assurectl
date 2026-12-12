@@ -42,6 +42,12 @@ jobs:
 
       - name: Emit evidence envelope and relay the OIDC token
         shell: bash
+        env:
+          # GITHUB_SHA is the ephemeral merge commit for pull_request
+          # runs; the App binds evidence to the PR head SHA, so the
+          # envelope subject must use the event's head SHA (found by
+          # the #38 adoption pilot: GITHUB_SHA produced STALE evidence).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -e
           log=".assurectl/evidence/artifacts/test-output.txt"
@@ -58,7 +64,7 @@ jobs:
             "type": "test-result",
             "subject": {
               "repository_uri": "github.com/${GITHUB_REPOSITORY}",
-              "revision": "${GITHUB_SHA}"
+              "revision": "${HEAD_SHA}"
             },
             "producer": {
               "type": "github-actions",

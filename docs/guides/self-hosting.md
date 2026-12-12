@@ -11,7 +11,7 @@ This runbook walks through running your own instance of the reference GitHub App
 ## 2. Register the App
 
 1. GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**;
-2. set the webhook URL to your `assurectl-app` endpoint (`https://your-host/webhook`) and a webhook secret;
+2. set the webhook URL to your `assurectl-app` endpoint (`https://your-host/webhook`) and a webhook secret. If you expose the App through a quick tunnel (cloudflared/ngrok free), the hostname **changes on every tunnel restart** — update this URL after each restart or deliveries go to a dead address (pilot finding, #38);
 3. grant **Repository permissions**: `checks: read & write`, `contents: read`, `actions: read`, `pull_requests: read` (the last resolves the pull request behind a completed workflow run);
 4. subscribe to **Pull request** and **workflow_run** events (workflow_run drives bounded re-evaluation when evidence was not yet available);
 5. note the **App ID** and download the **private key** (PEM);
@@ -27,6 +27,17 @@ cd assurectl
 git checkout ef25d2727b9d5852a76da1e99b3a952b0d963545
 go build -trimpath -o assurectl ./cmd/assurectl
 go build -trimpath -o assurectl-app ./cmd/assurectl-app
+```
+
+Prepare the secret files first (the App exits immediately if either is missing):
+
+1. Save the downloaded private key as `/secure/app.private-key.pem` (the download's filename differs; rename it or adjust `--private-key-path` to match `dir` output);
+2. write the webhook secret from step 2 to `/secure/webhook-secret.txt` containing **only** the secret — no trailing newline (e.g. PowerShell `Set-Content -NoNewline`, or `printf %s "$SECRET" > file`). A trailing newline makes every GitHub delivery fail signature verification.
+
+Replace every `<...>` placeholder below with your real values before running — do not paste them literally (pilot finding: PowerShell rejects `<` outright). A single-line form avoids continuation-line mistakes:
+
+```bash
+./assurectl-app --app-id 123456 --private-key-path /secure/app.private-key.pem --webhook-secret-path /secure/webhook-secret.txt --api-base-url https://api.github.com --remote-template 'https://github.com/%s.git' --oidc-audience '<your app client id>' --listen ':8080'
 ```
 
 Run the App in wired mode (the mode that posts merge-gating checks):
@@ -59,7 +70,9 @@ Local wiring acceptance (no GitHub installation involved):
 1. An unsigned or incorrectly signed `POST` to the webhook URL returns `401 invalid signature` — the listener is up and the webhook secret was loaded.
 2. A correctly HMAC-signed `ping` event (`X-GitHub-Event: ping`) returns `200` — the signature-verification path works.
 
-Neither probe distinguishes skeleton from wired mode; the mode is determined by the flags you passed and successful startup. Actual GitHub installation acceptance is separate: install the App (steps 2 and 4), open a pull request in a repository whose CI produces the evidence bundle, and confirm an `assurectl` check run posted by the App installation appears. Passing the local probes does not prove installation permissions.
+The App prints nothing on successful startup (pilot finding: silence is indistinguishable from a hang) — the probes above are how you confirm it is up; starting a second instance fails with `bind: address already in use`, which proves the first is running.
+
+Neither probe distinguishes skeleton from wired mode; the mode is determined by the flags you passed and successful startup. Troubleshooting the pilot's actual failure (Recent Deliveries → `500 evaluate: ... installation token exchange failed with status 401`): the App ID / private key pair does not match the registered App — regenerate the private key in the App settings (this revokes the old one), save it to the path above, and restart the App. Actual GitHub installation acceptance is separate: install the App (steps 2 and 4), open a pull request in a repository whose CI produces the evidence bundle, and confirm an `assurectl` check run posted by the App installation appears. Passing the local probes does not prove installation permissions.
 
 ## 4. Install and gate
 
