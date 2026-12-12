@@ -18,7 +18,13 @@ binary (`docs/releasing.md`).
 
 Do not publish undisclosed vulnerabilities, exploit details, credentials, private evidence, or sensitive repository data in a public issue.
 
-Use GitHub private vulnerability reporting for this repository when that feature is available. If private reporting is unavailable, open a public issue containing only a request for a private reporting channel and no vulnerability details.
+Use GitHub private vulnerability reporting for this repository:
+<https://github.com/kefyusuf/assurectl/security/advisories/new>
+("Report a vulnerability" on the Security tab). Private reporting is
+enabled for this repository (verified via
+`GET /repos/kefyusuf/assurectl/private-vulnerability-reporting` →
+`{"enabled":true}`); reports there are visible only to the maintainer
+and authorized collaborators until published as advisories.
 
 A useful private report includes:
 
