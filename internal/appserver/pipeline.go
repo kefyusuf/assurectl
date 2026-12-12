@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/kefyusuf/assurectl/internal/contract"
@@ -35,6 +36,11 @@ func EvaluatePullRequest(ctx context.Context, event PullRequestEvent, deps Depen
 	if err != nil {
 		return Outcome{}, fmt.Errorf("app: materialize worktree: %w", err)
 	}
+	// Ownership (#46): the worktree cache entry is shared and
+	// reference-counted by gitsubject; this evaluation holds one
+	// reference until it returns. ReleaseWorktree is a no-op for
+	// sources that do not hand out cache entries (test fixtures).
+	defer gitsubject.ReleaseWorktree(worktree)
 
 	resolution, err := gitsubject.Resolve(ctx, worktree, gitsubject.Options{
 		BaseRef: event.BaseSHA,
@@ -62,6 +68,14 @@ func EvaluatePullRequest(ctx context.Context, event PullRequestEvent, deps Depen
 	if err != nil {
 		return Outcome{}, fmt.Errorf("app: materialize evidence: %w", err)
 	}
+	// Ownership (#46): the evidence bundle is transient per-evaluation
+	// state created by the EvidenceSource for this evaluation only.
+	// The pipeline deletes it on every exit path — success, failure,
+	// and cancellation (deferred removal runs when ctx is cancelled
+	// and the in-flight call returns). It never touches the shared
+	// worktree cache or any other evaluation's bundle (each bundle
+	// directory is uniquely created by the source).
+	defer func() { _ = os.RemoveAll(bundle) }()
 	evidenceLoaded, err := evidence.LoadLocal(bundle, resolution.Subject)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("app: %w", err)
