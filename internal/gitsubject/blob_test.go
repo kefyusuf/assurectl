@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -72,6 +73,119 @@ func TestReadBlobErrorsOnMissingBlob(t *testing.T) {
 	} else if !strings.Contains(err.Error(), ".assurectl/policy.json") {
 		t.Fatalf("error should name the path: %v", err)
 	}
+}
+
+func TestFetchWorktreePublishesExactRevision(t *testing.T) {
+	repo := newTestRepository(t)
+	source := commitBaseDocument(t, repo, ".assurectl/policy.json", "{}")
+	cache := t.TempDir()
+
+	worktree, err := FetchWorktree(context.Background(), repo, source, cache)
+	if err != nil {
+		t.Fatalf("FetchWorktree() error = %v", err)
+	}
+	if filepath.Base(worktree) != source {
+		t.Fatalf("worktree = %q, want cache entry named by revision", worktree)
+	}
+	if got := strings.TrimSpace(runTestGit(t, worktree, "rev-parse", "HEAD")); got != source {
+		t.Fatalf("HEAD = %q, want %q", got, source)
+	}
+	if _, err := os.Stat(filepath.Join(worktree, ".assurectl", "policy.json")); err != nil {
+		t.Fatalf("checked-out document missing: %v", err)
+	}
+
+	// A second call is a validated cache hit at the same path.
+	again, err := FetchWorktree(context.Background(), repo, source, cache)
+	if err != nil || again != worktree {
+		t.Fatalf("cache hit = %q, %v; want %q", again, err, worktree)
+	}
+}
+
+// TestFetchWorktreeRecoversAfterInterruptedFetch proves a failed attempt
+// (remote unavailable) does not poison the cache: a retry with the
+// remote available returns a worktree checked out at the exact revision.
+// It also proves a pre-existing partial entry (a directory holding only
+// .git, as an interrupted init would leave) is rebuilt, not trusted.
+func TestFetchWorktreeRecoversAfterInterruptedFetch(t *testing.T) {
+	repo := newTestRepository(t)
+	source := commitBaseDocument(t, repo, ".assurectl/policy.json", "{}")
+	cache := t.TempDir()
+	missingRemote := filepath.Join(t.TempDir(), "does-not-exist")
+
+	if _, err := FetchWorktree(context.Background(), missingRemote, source, cache); err == nil {
+		t.Fatal("FetchWorktree() accepted an unavailable remote")
+	}
+	// No partial entry may be published for the failed attempt.
+	if _, err := os.Stat(filepath.Join(cache, source)); !os.IsNotExist(err) {
+		t.Fatalf("failed attempt left a cache entry (stat err = %v)", err)
+	}
+
+	worktree, err := FetchWorktree(context.Background(), repo, source, cache)
+	if err != nil {
+		t.Fatalf("retry after interruption error = %v", err)
+	}
+	if got := strings.TrimSpace(runTestGit(t, worktree, "rev-parse", "HEAD")); got != source {
+		t.Fatalf("retry HEAD = %q, want %q", got, source)
+	}
+
+	// Poison the entry the way an interrupted init would: keep only an
+	// empty .git directory. The next call must rebuild, not return it.
+	poison := filepath.Join(cache, source)
+	if err := os.RemoveAll(poison); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(poison, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rebuilt, err := FetchWorktree(context.Background(), repo, source, cache)
+	if err != nil {
+		t.Fatalf("rebuild over partial entry error = %v", err)
+	}
+	if got := strings.TrimSpace(runTestGit(t, rebuilt, "rev-parse", "HEAD")); got != source {
+		t.Fatalf("rebuilt HEAD = %q, want %q", got, source)
+	}
+}
+
+// TestFetchWorktreeConcurrentAttemptsConverge proves simultaneous
+// attempts for the same revision all observe a complete, exact-revision
+// worktree (never partially prepared state).
+func TestFetchWorktreeConcurrentAttemptsConverge(t *testing.T) {
+	repo := newTestRepository(t)
+	source := commitBaseDocument(t, repo, ".assurectl/policy.json", "{}")
+	cache := t.TempDir()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			worktree, err := FetchWorktree(context.Background(), repo, source, cache)
+			if err != nil {
+				errs <- err
+				return
+			}
+			out, err := runGit(context.Background(), worktree, "rev-parse", "HEAD")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if got := strings.TrimSpace(string(out)); got != source {
+				errs <- &fetchHeadMismatchError{got, source}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}
+
+type fetchHeadMismatchError struct{ got, want string }
+
+func (e *fetchHeadMismatchError) Error() string {
+	return "HEAD = " + e.got + ", want " + e.want
 }
 
 func TestReadBlobWorksFromNestedWorktree(t *testing.T) {

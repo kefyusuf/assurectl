@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // allowlistedBasePaths are the only documents ReadBlob may fetch from a
@@ -34,12 +35,44 @@ func ReadBlob(ctx context.Context, worktree, revision, path string) ([]byte, err
 	return data, nil
 }
 
+// fetchLocks serializes cache publication per revision within this
+// process. The supported deployment is one long-lived App process with a
+// process-local cache directory; cross-process observers still never see
+// a partial entry because publication is a same-filesystem rename of a
+// fully validated staging directory.
+var fetchLocks sync.Map // final worktree path -> *sync.Mutex
+
+func fetchLockFor(worktree string) *sync.Mutex {
+	lock, _ := fetchLocks.LoadOrStore(worktree, &sync.Mutex{})
+	return lock.(*sync.Mutex)
+}
+
+// worktreeMatchesRevision reports whether dir is a complete checkout at
+// exactly revision. A directory that merely contains .git (an
+// interrupted init) does not match.
+func worktreeMatchesRevision(ctx context.Context, dir, revision string) bool {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		return false
+	}
+	out, err := runGit(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == revision
+}
+
 // FetchWorktree materializes a worktree at an already-resolved object id by
 // fetching it from the configured remote into a managed cache directory —
 // the server-side counterpart of ReadBlob for the reference App (ADR-0010).
 // The remote comes from App configuration, never from webhook payloads; the
 // revision must already be a resolved object id; execution reuses the same
 // vetted Git path as the resolver.
+//
+// Publication is all-or-nothing: the worktree is built in a staging
+// directory, verified to be checked out at exactly revision, and only
+// then renamed into its cache entry. An interrupted attempt therefore
+// leaves no entry behind and never blocks a later retry, and a stale
+// partial entry is discarded and rebuilt rather than trusted.
 func FetchWorktree(ctx context.Context, remote, revision, cacheDir string) (string, error) {
 	if err := validateObjectID(revision); err != nil {
 		return "", fmt.Errorf("fetch worktree: %w", err)
@@ -49,20 +82,50 @@ func FetchWorktree(ctx context.Context, remote, revision, cacheDir string) (stri
 	}
 
 	worktree := filepath.Join(cacheDir, revision)
-	if _, statErr := os.Stat(filepath.Join(worktree, ".git")); statErr == nil {
+
+	lock := fetchLockFor(worktree)
+	lock.Lock()
+	defer lock.Unlock()
+
+	if worktreeMatchesRevision(ctx, worktree, revision) {
 		return worktree, nil
 	}
+	// Drop any partial or stale entry so the rebuild starts clean.
+	_ = os.RemoveAll(worktree)
+
+	staging, err := os.MkdirTemp(cacheDir, ".staging-"+revision+"-*")
+	if err != nil {
+		return "", fmt.Errorf("fetch worktree: create staging directory: %w", err)
+	}
+	published := false
+	defer func() {
+		if !published {
+			_ = os.RemoveAll(staging)
+		}
+	}()
 
 	steps := [][]string{
-		{"init", "-q", worktree},
-		{"-C", worktree, "remote", "add", "origin", remote},
-		{"-C", worktree, "fetch", "-q", "origin", revision},
-		{"-C", worktree, "checkout", "-q", "--detach", "FETCH_HEAD"},
+		{"init", "-q", staging},
+		{"-C", staging, "remote", "add", "origin", remote},
+		{"-C", staging, "fetch", "-q", "origin", revision},
+		{"-C", staging, "checkout", "-q", "--detach", "FETCH_HEAD"},
 	}
 	for _, step := range steps {
 		if _, err := runGit(ctx, cacheDir, step...); err != nil {
 			return "", fmt.Errorf("fetch worktree: git %s: %w", strings.Join(step, " "), err)
 		}
 	}
+	if !worktreeMatchesRevision(ctx, staging, revision) {
+		return "", fmt.Errorf("fetch worktree: staged checkout is not at revision %s", revision)
+	}
+	if err := os.Rename(staging, worktree); err != nil {
+		// A concurrent publisher (another process) may have won the
+		// rename; accept its entry only if it validates exactly.
+		if worktreeMatchesRevision(ctx, worktree, revision) {
+			return worktree, nil
+		}
+		return "", fmt.Errorf("fetch worktree: publish cache entry: %w", err)
+	}
+	published = true
 	return worktree, nil
 }
