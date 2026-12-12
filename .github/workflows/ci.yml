@@ -172,9 +172,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # Exact patch: govulncheck v1.1.4 (x/tools SSA) panics on
-          # go1.27.4 stdlib sources, and 1.27.x resolves to 1.27.4 in
-          # the hosted cache. 1.27.5 verified locally (clean scan).
+          # Exact patch: 1.27.x resolves to 1.27.4 in the hosted cache,
+          # whose stdlib carries advisories fixed in 1.27.5. Pinned
+          # govulncheck v1.11.0 verified clean locally on 1.27.5.
           go-version: "1.27.5"
           cache: false
       - name: Reference-action binary pin is not stale
@@ -185,7 +185,7 @@ jobs:
           git merge-base --is-ancestor "$pin" HEAD || { echo "action.yml pins retired revision $pin (not an ancestor of HEAD); bump the pin deliberately"; exit 1; }
           echo "action pin $pin is an ancestor of HEAD"
       - name: Vulnerability scan (govulncheck)
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Static analysis (staticcheck)
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: Security lint (gosec)

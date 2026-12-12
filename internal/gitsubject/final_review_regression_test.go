@@ -184,7 +184,10 @@ func TestResolveRejectsStatCacheWeakeningFalseClean(t *testing.T) {
 
 	runTestGit(t, repo, "config", "--local", "core.trustctime", "false")
 	runTestGit(t, repo, "config", "--local", "core.checkStat", "minimal")
-	time.Sleep(1100 * time.Millisecond)
+	// Sleep past two whole-second boundaries so the overwritten file's
+	// ctime cannot collide with the original under coarse timestamp
+	// truncation on loaded Windows runners (observed flake at 1.1s).
+	time.Sleep(2100 * time.Millisecond)
 	if err := os.WriteFile(tracked, []byte("BBBB\n"), 0o600); err != nil {
 		t.Fatalf("overwrite tracked file: %v", err)
 	}
