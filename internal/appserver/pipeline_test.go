@@ -3,6 +3,7 @@ package appserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -110,7 +111,60 @@ type skeletonEvidenceSource struct {
 }
 
 func (s skeletonEvidenceSource) EvidenceBundle(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string) (string, string, error) {
-	return s.root, s.token, nil
+	// The production adapter materializes a fresh bundle directory per
+	// evaluation, and the pipeline owns (deletes) it afterwards (#46);
+	// returning the shared fixture root here would let cleanup delete
+	// the fixture itself.
+	bundle, err := copyFixtureBundle(s.root)
+	return bundle, s.token, err
+}
+
+// copyFixtureBundle materializes a fresh bundle directory holding a copy
+// of the fixture repository's evidence, mirroring the GitHub adapter.
+func copyFixtureBundle(root string) (string, error) {
+	bundle, err := os.MkdirTemp("", "bundle-fixture-")
+	if err != nil {
+		return "", err
+	}
+	sourceEvidence := filepath.Join(root, ".assurectl", "evidence")
+	targetEvidence := filepath.Join(bundle, ".assurectl", "evidence")
+	if err := os.MkdirAll(targetEvidence, 0o755); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(sourceEvidence)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(sourceEvidence, entry.Name()))
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(targetEvidence, entry.Name()), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	artifactsSource := filepath.Join(sourceEvidence, "artifacts")
+	if err := os.MkdirAll(filepath.Join(targetEvidence, "artifacts"), 0o755); err != nil {
+		return "", err
+	}
+	artifactEntries, err := os.ReadDir(artifactsSource)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range artifactEntries {
+		data, err := os.ReadFile(filepath.Join(artifactsSource, entry.Name()))
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(targetEvidence, "artifacts", entry.Name()), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	return bundle, nil
 }
 
 type skeletonCheckPoster struct {
@@ -190,6 +244,77 @@ func TestPipelinePostsVisibleFailureWhenEvidenceUnavailable(t *testing.T) {
 	}
 	if len(poster.payloads) != 1 || poster.payloads[0].Conclusion != "failure" {
 		t.Fatalf("posted payloads = %+v, want one failure check", poster.payloads)
+	}
+}
+
+// copyingEvidenceSource materializes a real bundle directory (a copy of
+// the fixture evidence) the way the GitHub adapter does, recording the
+// path so tests can assert the pipeline's cleanup ownership (#46).
+type copyingEvidenceSource struct {
+	root   string
+	bundle string
+}
+
+func (s *copyingEvidenceSource) EvidenceBundle(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string) (string, string, error) {
+	bundle, err := copyFixtureBundle(s.root)
+	s.bundle = bundle
+	return bundle, "", err
+}
+
+type failingCheckPoster struct{ err error }
+
+func (f failingCheckPoster) PostCheck(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string, payload CheckPayload) error {
+	return f.err
+}
+
+// TestPipelineCleansUpEvidenceBundleOnSuccessAndFailure proves the
+// pipeline owns the transient evidence bundle: it is removed when
+// evaluation finishes, whether the outcome is a posted check or an
+// error, while unrelated directories are never touched (#46).
+func TestPipelineCleansUpEvidenceBundleOnSuccessAndFailure(t *testing.T) {
+	t.Parallel()
+
+	sibling := t.TempDir()
+	if err := os.WriteFile(filepath.Join(sibling, "keep.txt"), []byte("not yours"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(t *testing.T, poster CheckPoster) (string, error) {
+		t.Helper()
+		root, base, head, _ := skeletonFixture(t, domain.OutcomePassed)
+		source := &copyingEvidenceSource{root: root}
+		deps := skeletonDeps(t, root, "", skeletonTokenValidator{}, skeletonInstant)
+		deps.EvidenceSource = source
+		deps.CheckPoster = poster
+		_, err := EvaluatePullRequest(context.Background(), PullRequestEvent{
+			InstallationID: 7,
+			Repository:     "acme/checkout",
+			Action:         "opened",
+			PRNumber:       184,
+			BaseSHA:        base,
+			HeadSHA:        head,
+		}, deps)
+		return source.bundle, err
+	}
+
+	bundle, err := run(t, &skeletonCheckPoster{})
+	if err != nil {
+		t.Fatalf("success path error = %v", err)
+	}
+	if _, statErr := os.Stat(bundle); !os.IsNotExist(statErr) {
+		t.Fatalf("bundle %q not cleaned after success (stat err = %v)", bundle, statErr)
+	}
+
+	bundle, err = run(t, failingCheckPoster{err: errors.New("poster down")})
+	if err == nil {
+		t.Fatal("failure path expected an error")
+	}
+	if _, statErr := os.Stat(bundle); !os.IsNotExist(statErr) {
+		t.Fatalf("bundle %q not cleaned after failure (stat err = %v)", bundle, statErr)
+	}
+
+	if _, err := os.Stat(filepath.Join(sibling, "keep.txt")); err != nil {
+		t.Fatalf("cleanup touched an unrelated directory: %v", err)
 	}
 }
 

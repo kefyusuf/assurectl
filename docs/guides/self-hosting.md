@@ -84,6 +84,7 @@ for the producer contract and timing in detail.
 
 ## 6. Known limits
 
+- Temporary files: each evaluation's evidence bundle is deleted when the evaluation finishes (success, failure, or cancellation); nothing is retained. The worktree cache retains at most 32 revision checkouts, evicting least-recently published entries that no evaluation is using; entries in use by a running evaluation are never evicted. The cache lives in a per-process temporary directory — operating-system temp cleanup reclaims it after exit;
 - No replay protection, evidence freshness enforcement, or evidence retention yet (managed scope). CLI receipt signing exists (M4, ADR-0006), but the App does not sign its check runs; the check payload carries a receipt digest reference only;
 - the App trusts the machine it runs on: host hardening and secret management are your operational responsibility;
 - one App installation per organization is the tested shape; cross-org trust is untested.

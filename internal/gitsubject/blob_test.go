@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // commitBaseDocument creates the parent directory before committing, since
@@ -180,6 +181,54 @@ func TestFetchWorktreeConcurrentAttemptsConverge(t *testing.T) {
 	for err := range errs {
 		t.Fatal(err)
 	}
+}
+
+// TestPruneWorktreeCacheEvictsOldestUnreferenced proves bounded cache
+// retention: beyond the keep limit, least-recently published entries go
+// first, and an entry still referenced by a running fetch/evaluation is
+// never evicted (#46).
+func TestPruneWorktreeCacheEvictsOldestUnreferenced(t *testing.T) {
+	cache := t.TempDir()
+	names := make([]string, 5)
+	for i := range names {
+		names[i] = strings.Repeat("a", 39) + string(rune('0'+i))
+		dir := filepath.Join(cache, names[i])
+		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		published := time.Now().Add(-time.Duration(len(names)-i) * time.Hour)
+		if err := os.Chtimes(dir, published, published); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pruneWorktreeCache(cache, 2)
+	for i, name := range names {
+		_, err := os.Stat(filepath.Join(cache, name))
+		if i < 3 && !os.IsNotExist(err) {
+			t.Fatalf("oldest entry %s survived prune (err=%v)", name, err)
+		}
+		if i >= 3 && err != nil {
+			t.Fatalf("newest entry %s wrongly evicted: %v", name, err)
+		}
+	}
+
+	// A referenced entry survives even when it is the oldest and the
+	// cache is over the limit.
+	referenced := filepath.Join(cache, names[0])
+	if err := os.MkdirAll(filepath.Join(referenced, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entry := worktreeEntryFor(referenced)
+	entry.mu.Lock()
+	entry.refs = 1
+	entry.mu.Unlock()
+	pruneWorktreeCache(cache, 1)
+	if _, err := os.Stat(referenced); err != nil {
+		t.Fatalf("referenced entry evicted: %v", err)
+	}
+	ReleaseWorktree(referenced)
+	ReleaseWorktree(referenced) // double release must not go negative or panic
 }
 
 type fetchHeadMismatchError struct{ got, want string }
