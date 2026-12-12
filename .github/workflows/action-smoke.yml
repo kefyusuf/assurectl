@@ -59,12 +59,13 @@ jobs:
         run: |
           head=$(python3 .github/action-smoke/make_fixture.py approved "$RUNNER_TEMP/fixture-approved")
           echo "head=$head" >> "$GITHUB_OUTPUT"
-          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
-          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
           git -C "$RUNNER_TEMP/fixture-approved" remote -v || true
       - name: Action (approved)
         id: action-approved
         if: always()
+        env:
+          GITHUB_REPOSITORY: acme/checkout
+          GITHUB_SHA: ${{ steps.fixture-approved.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
@@ -74,6 +75,9 @@ jobs:
           working-directory: ${{ runner.temp }}/fixture-approved
       - name: Diagnose subject identity (approved)
         if: always() && steps.action-approved.outcome == 'failure'
+        env:
+          GITHUB_REPOSITORY: acme/checkout
+          GITHUB_SHA: ${{ steps.fixture-approved.outputs.head }}
         working-directory: ${{ runner.temp }}/fixture-approved
         run: |
           git remote -v || true
@@ -103,11 +107,12 @@ jobs:
         run: |
           head=$(python3 .github/action-smoke/make_fixture.py rejected "$RUNNER_TEMP/fixture-rejected")
           echo "head=$head" >> "$GITHUB_OUTPUT"
-          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
-          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
       - name: Action (rejected)
         id: action-rejected
         if: always()
+        env:
+          GITHUB_REPOSITORY: acme/checkout
+          GITHUB_SHA: ${{ steps.fixture-rejected.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
@@ -136,11 +141,12 @@ jobs:
         run: |
           head=$(python3 .github/action-smoke/make_fixture.py indeterminate "$RUNNER_TEMP/fixture-indeterminate")
           echo "head=$head" >> "$GITHUB_OUTPUT"
-          echo "GITHUB_REPOSITORY=acme/checkout" >> "$GITHUB_ENV"
-          echo "GITHUB_SHA=$head" >> "$GITHUB_ENV"
       - name: Action (indeterminate)
         id: action-indeterminate
         if: always()
+        env:
+          GITHUB_REPOSITORY: acme/checkout
+          GITHUB_SHA: ${{ steps.fixture-indeterminate.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
