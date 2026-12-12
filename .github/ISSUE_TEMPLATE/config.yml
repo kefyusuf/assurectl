@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/kefyusuf/assurectl/security/advisories/new
+    about: "Undisclosed vulnerabilities go through private reporting only — never a public issue. See SECURITY.md."
+  - name: Documentation
+    url: https://github.com/kefyusuf/assurectl/tree/main/docs
+    about: "Design docs, ADRs, threat model, and guides live in docs/."

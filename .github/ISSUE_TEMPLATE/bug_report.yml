@@ -1,0 +1,40 @@
+name: Bug report
+description: A defect in the evaluator, CLI, App, or reference action
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For trust-sensitive behavior (subject binding,
+        policy resolution, evidence ingestion, waivers, decisions, receipts),
+        describe the component and the exact revision. **Never include secrets,
+        private evidence, or undisclosed vulnerability details — use private
+        vulnerability reporting for those (see SECURITY.md).**
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happens, and what decision/output did AssureCTL produce?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps (synthetic data only)
+      description: Minimal steps with synthetic repositories/evidence. Include commands run and their exit codes.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and verification output
+      description: Commit SHA, `go version`, OS, and relevant command output (e.g. `go test ./...`, `go vet ./...` results). Redact anything sensitive.
+    validations:
+      required: true
