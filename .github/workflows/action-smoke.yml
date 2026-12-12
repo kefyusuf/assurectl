@@ -6,6 +6,12 @@ name: Action smoke
 # a smoke harness that expects failures must not gate merges. The
 # required dogfooding gate remains the "Verify with own evidence" job
 # in ci.yml.
+#
+# Scenario fixtures are written into the workspace checkout itself
+# (.assurectl/evidence/, excluded via .git/info/exclude on the runner):
+# the verifier's --ci cross-checks bind receipts to the runner's real
+# GITHUB_REPOSITORY/GITHUB_SHA, which workflows cannot override, so a
+# detached synthetic repository cannot reproduce the CI-asserted path.
 
 on:
   pull_request:
@@ -38,7 +44,7 @@ jobs:
         with:
           base-ref: nonexistent-ref-smoke
           head-ref: HEAD
-          repository: https://github.com/acme/checkout.git
+          repository: https://github.com/${{ github.repository }}.git
       - name: Download (no-receipt)
         id: download-noreceipt
         continue-on-error: true
@@ -57,35 +63,17 @@ jobs:
         id: fixture-approved
         if: always()
         run: |
-          head=$(python3 .github/action-smoke/make_fixture.py approved "$RUNNER_TEMP/fixture-approved")
-          echo "head=$head" >> "$GITHUB_OUTPUT"
-          git -C "$RUNNER_TEMP/fixture-approved" remote -v || true
+          head=$(python3 .github/action-smoke/make_fixture.py approved)
+          test "$head" = "${{ github.sha }}" || { echo "fixture head $head != github.sha ${{ github.sha }}"; exit 1; }
       - name: Action (approved)
         id: action-approved
         if: always()
-        env:
-          GITHUB_REPOSITORY: acme/checkout
-          GITHUB_SHA: ${{ steps.fixture-approved.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
-          base-ref: ${{ steps.fixture-approved.outputs.head }}
-          head-ref: ${{ steps.fixture-approved.outputs.head }}
-          repository: https://github.com/acme/checkout.git
-          working-directory: ${{ runner.temp }}/fixture-approved
-      - name: Diagnose subject identity (approved)
-        if: always() && steps.action-approved.outcome == 'failure'
-        env:
-          GITHUB_REPOSITORY: acme/checkout
-          GITHUB_SHA: ${{ steps.fixture-approved.outputs.head }}
-        working-directory: ${{ runner.temp }}/fixture-approved
-        run: |
-          git remote -v || true
-          git rev-parse HEAD || true
-          echo "GITHUB_REPOSITORY=$GITHUB_REPOSITORY GITHUB_SHA=$GITHUB_SHA"
-          assurectl verify --base HEAD --head HEAD --repository https://github.com/acme/checkout.git 2>/tmp/diag-err.txt | python3 -c "import json,sys; d=json.load(sys.stdin); print('advisory subject repository_uri:', d['subject']['repository_uri'])" || cat /tmp/diag-err.txt
-          echo "manual --ci verify:"
-          assurectl verify --ci --base HEAD --head HEAD --repository https://github.com/acme/checkout.git 2>&1 | head -c 300 || true
+          base-ref: ${{ github.sha }}
+          head-ref: ${{ github.sha }}
+          repository: https://github.com/${{ github.repository }}.git
       - name: Download (approved)
         if: always()
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -105,21 +93,17 @@ jobs:
         id: fixture-rejected
         if: always()
         run: |
-          head=$(python3 .github/action-smoke/make_fixture.py rejected "$RUNNER_TEMP/fixture-rejected")
-          echo "head=$head" >> "$GITHUB_OUTPUT"
+          head=$(python3 .github/action-smoke/make_fixture.py rejected)
+          test "$head" = "${{ github.sha }}" || { echo "fixture head $head != github.sha ${{ github.sha }}"; exit 1; }
       - name: Action (rejected)
         id: action-rejected
         if: always()
-        env:
-          GITHUB_REPOSITORY: acme/checkout
-          GITHUB_SHA: ${{ steps.fixture-rejected.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
-          base-ref: ${{ steps.fixture-rejected.outputs.head }}
-          head-ref: ${{ steps.fixture-rejected.outputs.head }}
-          repository: https://github.com/acme/checkout.git
-          working-directory: ${{ runner.temp }}/fixture-rejected
+          base-ref: ${{ github.sha }}
+          head-ref: ${{ github.sha }}
+          repository: https://github.com/${{ github.repository }}.git
       - name: Download (rejected)
         if: always()
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -139,21 +123,17 @@ jobs:
         id: fixture-indeterminate
         if: always()
         run: |
-          head=$(python3 .github/action-smoke/make_fixture.py indeterminate "$RUNNER_TEMP/fixture-indeterminate")
-          echo "head=$head" >> "$GITHUB_OUTPUT"
+          head=$(python3 .github/action-smoke/make_fixture.py indeterminate)
+          test "$head" = "${{ github.sha }}" || { echo "fixture head $head != github.sha ${{ github.sha }}"; exit 1; }
       - name: Action (indeterminate)
         id: action-indeterminate
         if: always()
-        env:
-          GITHUB_REPOSITORY: acme/checkout
-          GITHUB_SHA: ${{ steps.fixture-indeterminate.outputs.head }}
         continue-on-error: true
         uses: ./
         with:
-          base-ref: ${{ steps.fixture-indeterminate.outputs.head }}
-          head-ref: ${{ steps.fixture-indeterminate.outputs.head }}
-          repository: https://github.com/acme/checkout.git
-          working-directory: ${{ runner.temp }}/fixture-indeterminate
+          base-ref: ${{ github.sha }}
+          head-ref: ${{ github.sha }}
+          repository: https://github.com/${{ github.repository }}.git
       - name: Download (indeterminate)
         if: always()
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
