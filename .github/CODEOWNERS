@@ -1,0 +1,4 @@
+# AssureCTL is maintained by the repository owner. CODEOWNERS makes
+# review accountability explicit for trust-sensitive paths so no change
+# lands without owner review even if branch protection is relaxed.
+* @kefyusuf

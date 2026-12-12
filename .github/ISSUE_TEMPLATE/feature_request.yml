@@ -1,0 +1,40 @@
+name: Feature request
+description: Propose behavior within the post-M5 maintenance boundary
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AssureCTL is in post-M5 maintenance (see `docs/current-assurance-status.md`
+        and `AGENTS.md`). Managed-scope features (hosted App, control plane,
+        Sigstore keyless, retention) are gated on the adoption pilot in #38 and
+        are not accepted as ready-to-implement requests. Trust-sensitive changes
+        need an ADR discussion first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What cannot be done today, and who is blocked?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The smallest change that solves it, and where it sits relative to the trust tiers/ADRs.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: textarea
+    id: assurance-impact
+    attributes:
+      label: Assurance impact
+      description: Which invariants (INV-001..INV-012) or trust boundaries does this touch? Does it need an ADR?
+    validations:
+      required: true
