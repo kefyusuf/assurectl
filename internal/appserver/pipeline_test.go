@@ -111,7 +111,60 @@ type skeletonEvidenceSource struct {
 }
 
 func (s skeletonEvidenceSource) EvidenceBundle(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string) (string, string, error) {
-	return s.root, s.token, nil
+	// The production adapter materializes a fresh bundle directory per
+	// evaluation, and the pipeline owns (deletes) it afterwards (#46);
+	// returning the shared fixture root here would let cleanup delete
+	// the fixture itself.
+	bundle, err := copyFixtureBundle(s.root)
+	return bundle, s.token, err
+}
+
+// copyFixtureBundle materializes a fresh bundle directory holding a copy
+// of the fixture repository's evidence, mirroring the GitHub adapter.
+func copyFixtureBundle(root string) (string, error) {
+	bundle, err := os.MkdirTemp("", "bundle-fixture-")
+	if err != nil {
+		return "", err
+	}
+	sourceEvidence := filepath.Join(root, ".assurectl", "evidence")
+	targetEvidence := filepath.Join(bundle, ".assurectl", "evidence")
+	if err := os.MkdirAll(targetEvidence, 0o755); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(sourceEvidence)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(sourceEvidence, entry.Name()))
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(targetEvidence, entry.Name()), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	artifactsSource := filepath.Join(sourceEvidence, "artifacts")
+	if err := os.MkdirAll(filepath.Join(targetEvidence, "artifacts"), 0o755); err != nil {
+		return "", err
+	}
+	artifactEntries, err := os.ReadDir(artifactsSource)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range artifactEntries {
+		data, err := os.ReadFile(filepath.Join(artifactsSource, entry.Name()))
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(targetEvidence, "artifacts", entry.Name()), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	return bundle, nil
 }
 
 type skeletonCheckPoster struct {
@@ -203,50 +256,9 @@ type copyingEvidenceSource struct {
 }
 
 func (s *copyingEvidenceSource) EvidenceBundle(ctx context.Context, installation int64, repository string, prNumber int64, headSHA string) (string, string, error) {
-	bundle, err := os.MkdirTemp("", "bundle-fixture-")
-	if err != nil {
-		return "", "", err
-	}
+	bundle, err := copyFixtureBundle(s.root)
 	s.bundle = bundle
-	sourceEvidence := filepath.Join(s.root, ".assurectl", "evidence")
-	targetEvidence := filepath.Join(bundle, ".assurectl", "evidence")
-	if err := os.MkdirAll(targetEvidence, 0o755); err != nil {
-		return "", "", err
-	}
-	entries, err := os.ReadDir(sourceEvidence)
-	if err != nil {
-		return "", "", err
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(sourceEvidence, entry.Name()))
-		if err != nil {
-			return "", "", err
-		}
-		if err := os.WriteFile(filepath.Join(targetEvidence, entry.Name()), data, 0o644); err != nil {
-			return "", "", err
-		}
-	}
-	artifactsSource := filepath.Join(sourceEvidence, "artifacts")
-	if err := os.MkdirAll(filepath.Join(targetEvidence, "artifacts"), 0o755); err != nil {
-		return "", "", err
-	}
-	artifactEntries, err := os.ReadDir(artifactsSource)
-	if err != nil {
-		return "", "", err
-	}
-	for _, entry := range artifactEntries {
-		data, err := os.ReadFile(filepath.Join(artifactsSource, entry.Name()))
-		if err != nil {
-			return "", "", err
-		}
-		if err := os.WriteFile(filepath.Join(targetEvidence, "artifacts", entry.Name()), data, 0o644); err != nil {
-			return "", "", err
-		}
-	}
-	return bundle, "", nil
+	return bundle, "", err
 }
 
 type failingCheckPoster struct{ err error }
