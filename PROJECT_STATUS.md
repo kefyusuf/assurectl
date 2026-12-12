@@ -1,6 +1,6 @@
 # AssureCTL Project Status
 
-**Date:** 2026-12-11  
+**Date:** 2026-12-12  
 **Milestone:** M0–M5 complete + managed scope designed  
 **Repository:** [github.com/kefyusuf/assurectl](https://github.com/kefyusuf/assurectl)
 
@@ -97,9 +97,10 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 - Branch protection (configured via GitHub API): strict up-to-date +
   `Go 1.26.x`, `Go 1.27.x`, `Verify with own evidence`, `Security scan`,
   `Test (Windows)` required; conversation resolution required
-- Releases: signed tag releases per `docs/releasing.md` (first tagged
-  release v0.1.0); see issue #61
+- Releases: v0.1.0 published and independently verified (keyless
+  Sigstore signature + SLSA provenance + SBOM; `docs/releasing.md`)
 - Adoption pilot: owner App registration steps pending (issue #38)
+- Private vulnerability reporting: enable in Settings → Security (issue #62)
 
 ## Guides
 
