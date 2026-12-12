@@ -70,7 +70,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		},
 	}
 
-	if err := os.MkdirAll(assurectlDir, 0o755); err != nil {
+	if err := os.MkdirAll(assurectlDir, 0o750); err != nil {
 		return initError("create .assurectl directory", err, stderr)
 	}
 	for _, pair := range []struct {
@@ -81,7 +81,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return initError("encode "+pair.path, err, stderr)
 		}
-		if err := os.WriteFile(pair.path, append(encoded, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(pair.path, append(encoded, '\n'), 0o600); err != nil {
 			return initError("write "+pair.path, err, stderr)
 		}
 		fmt.Fprintf(stdout, "created %s\n", pair.path)

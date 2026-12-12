@@ -395,34 +395,38 @@ func materializeEvidenceBundle(bundle string, archive []byte) (string, error) {
 			return "", fmt.Errorf("evidence archive: entry %q escapes the bundle", file.Name)
 		}
 		if file.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := os.MkdirAll(target, 0o750); err != nil {
 				return "", err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 			return "", err
 		}
 		source, err := file.Open()
 		if err != nil {
 			return "", err
 		}
-		destination, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		// #nosec G304 -- target was validated against evidenceRoot above (zip-slip guard: clean name, no absolute path, prefix check).
+		destination, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
-			source.Close()
+			_ = source.Close()
 			return "", err
 		}
 		_, copyErr := io.Copy(destination, io.LimitReader(source, 64<<20))
 		closeErr := destination.Close()
-		source.Close()
+		sourceCloseErr := source.Close()
 		if copyErr != nil {
 			return "", copyErr
 		}
 		if closeErr != nil {
 			return "", closeErr
 		}
+		if sourceCloseErr != nil {
+			return "", sourceCloseErr
+		}
 		if file.Name == "ci-token.txt" {
-			content, readErr := os.ReadFile(target)
+			content, readErr := os.ReadFile(target) // #nosec G304 -- target validated against evidenceRoot above (zip-slip guard).
 			if readErr != nil {
 				return "", readErr
 			}

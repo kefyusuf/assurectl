@@ -33,7 +33,7 @@ func cliFixtureWorkspace(t *testing.T) (string, string) {
 	cliRunGit(t, root, "init", "--initial-branch=main")
 	cliRunGit(t, root, "config", "user.name", "AssureCTL Test")
 	cliRunGit(t, root, "config", "user.email", "assurectl-test@example.invalid")
-	head := cliRunGit(t, root, "commit", "--allow-empty", "-m", "fixture", "-q")
+	cliRunGit(t, root, "commit", "--allow-empty", "-m", "fixture", "-q")
 
 	assurectl := filepath.Join(root, ".assurectl")
 	if err := os.MkdirAll(filepath.Join(assurectl, "evidence", "artifacts"), 0o755); err != nil {
@@ -44,7 +44,7 @@ func cliFixtureWorkspace(t *testing.T) (string, string) {
 	}
 	cliRunGit(t, root, "add", ".gitignore")
 	cliRunGit(t, root, "commit", "-m", "fixture: gitignore", "-q")
-	head = cliRunGit(t, root, "rev-parse", "HEAD")
+	head := cliRunGit(t, root, "rev-parse", "HEAD")
 
 	artifact := []byte("artifact-bytes")
 	artifactPath := filepath.Join(assurectl, "evidence", "artifacts", "unit.json")

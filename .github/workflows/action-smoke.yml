@@ -75,7 +75,31 @@ jobs:
           head-ref: ${{ github.sha }}
           repository: https://github.com/${{ github.repository }}.git
       - name: Download (approved)
+        id: download-approved-1
         if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-approved
+      - name: Wait for artifact visibility (approved)
+        if: always() && steps.download-approved-1.outcome == 'failure'
+        run: sleep 10
+      - name: Download (approved, retry 1)
+        id: download-approved-2
+        if: always() && steps.download-approved-1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-approved
+      - name: Wait for artifact visibility (approved, retry 1)
+        if: always() && steps.download-approved-2.outcome == 'failure'
+        run: sleep 10
+      - name: Download (approved, retry 2)
+        id: download-approved-3
+        if: always() && steps.download-approved-2.outcome == 'failure'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: assurectl-receipt
@@ -105,7 +129,31 @@ jobs:
           head-ref: ${{ github.sha }}
           repository: https://github.com/${{ github.repository }}.git
       - name: Download (rejected)
+        id: download-rejected-1
         if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-rejected
+      - name: Wait for artifact visibility (rejected)
+        if: always() && steps.download-rejected-1.outcome == 'failure'
+        run: sleep 10
+      - name: Download (rejected, retry 1)
+        id: download-rejected-2
+        if: always() && steps.download-rejected-1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-rejected
+      - name: Wait for artifact visibility (rejected, retry 1)
+        if: always() && steps.download-rejected-2.outcome == 'failure'
+        run: sleep 10
+      - name: Download (rejected, retry 2)
+        id: download-rejected-3
+        if: always() && steps.download-rejected-2.outcome == 'failure'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: assurectl-receipt
@@ -135,7 +183,31 @@ jobs:
           head-ref: ${{ github.sha }}
           repository: https://github.com/${{ github.repository }}.git
       - name: Download (indeterminate)
+        id: download-indeterminate-1
         if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-indeterminate
+      - name: Wait for artifact visibility (indeterminate)
+        if: always() && steps.download-indeterminate-1.outcome == 'failure'
+        run: sleep 10
+      - name: Download (indeterminate, retry 1)
+        id: download-indeterminate-2
+        if: always() && steps.download-indeterminate-1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assurectl-receipt
+          path: ${{ runner.temp }}/download-indeterminate
+      - name: Wait for artifact visibility (indeterminate, retry 1)
+        if: always() && steps.download-indeterminate-2.outcome == 'failure'
+        run: sleep 10
+      - name: Download (indeterminate, retry 2)
+        id: download-indeterminate-3
+        if: always() && steps.download-indeterminate-2.outcome == 'failure'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: assurectl-receipt

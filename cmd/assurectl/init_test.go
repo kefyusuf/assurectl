@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -35,6 +36,20 @@ func TestInitScaffoldsValidDocuments(t *testing.T) {
 	}
 	if policyLoaded.Policy.Requirements[0].ID != "dep-upgrade" {
 		t.Fatalf("requirement id = %q", policyLoaded.Policy.Requirements[0].ID)
+	}
+
+	// Scaffolded gate documents are owner-only (0600) on POSIX systems;
+	// Windows has no equivalent permission bits to assert.
+	if runtime.GOOS != "windows" {
+		for _, name := range []string{"contract.json", "policy.json"} {
+			info, err := os.Stat(filepath.Join(dir, ".assurectl", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != 0o600 {
+				t.Fatalf("%s mode = %o, want 0600", name, got)
+			}
+		}
 	}
 }
 

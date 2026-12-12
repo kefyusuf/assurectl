@@ -5,3 +5,9 @@
 .assurectl/receipts/
 .DS_Store
 /assurectl
+
+# Local agent/tooling state (never commit):
+/graft/
+/.mimosa/
+/.zcode/
+/.ignore
