@@ -6,6 +6,13 @@
 **Base commit:** `d70d6801efc51ded7fb4b4c905c735f17ea3560c`  
 **Scope:** a committed, downstream-implementer-facing conformance test suite covering all six schema drafts and the attestation signing/verification protocol — no production code changes
 
+> **Claim boundary update (#35):** the delivered suite is structural for
+> four surfaces (evidence envelope, receipt, trusted root, check
+> payload); policy, verification-contract, and waiver-record have no
+> vectors, and semantic acceptance lives in the production loaders.
+> `conformance/README.md` governs the current claim and records the
+> gaps; this design document is retained as the historical record.
+
 ## 1. Purpose
 
 Downstream implementers (self-hosters, app builders, protocol implementers) need a stable set of test vectors that pin the protocol's behavior: valid inputs that must succeed, invalid inputs that must fail closed, and deterministic outputs that must be reproduced byte-for-byte. The existing tests validate the Go implementation internally; the conformance suite makes those expectations consumable by any implementation in any language.
