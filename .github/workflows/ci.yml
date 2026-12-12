@@ -180,7 +180,7 @@ jobs:
       - name: Reference-action binary pin is not stale
         shell: bash
         run: |
-          pin=$(grep -oE 'assurectl/cmd/assurectl@[0-9a-f]{40}' action.yml | head -1 | cut -d@ -f2)
+          pin=$(grep -oE 'assurectl/cmd/assurectl@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})' action.yml | head -1 | cut -d@ -f2)
           test -n "$pin" || { echo "action.yml binary pin not found"; exit 1; }
           git merge-base --is-ancestor "$pin" HEAD || { echo "action.yml pins retired revision $pin (not an ancestor of HEAD); bump the pin deliberately"; exit 1; }
           echo "action pin $pin is an ancestor of HEAD"

@@ -40,6 +40,13 @@ func TestReferenceActionShape(t *testing.T) {
 	if !strings.Contains(document, "verify --ci") {
 		t.Fatalf("action does not run verify --ci:\n%s", document)
 	}
+	// The embedded binary pin must be an immutable reference: a semver
+	// tag or a full commit SHA, never a floating ref like main/latest.
+	pinPattern := regexp.MustCompile(`assurectl/cmd/assurectl@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})`)
+	if !pinPattern.MatchString(document) {
+		t.Fatalf("action.yml binary pin is missing or not an immutable tag/SHA:\n%s", document)
+	}
+
 	if strings.Contains(document, "continue-on-error: true") {
 		t.Fatalf("action masks failures with continue-on-error:\n%s", document)
 	}
