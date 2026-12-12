@@ -78,7 +78,10 @@ jobs:
         run: |
           git remote -v || true
           git rev-parse HEAD || true
-          assurectl verify --base HEAD --head HEAD --repository https://github.com/acme/checkout.git 2>&1 | python3 -c "import json,sys; d=json.load(sys.stdin); print('subject repository_uri:', d['subject']['repository_uri'])" || true
+          echo "GITHUB_REPOSITORY=$GITHUB_REPOSITORY GITHUB_SHA=$GITHUB_SHA"
+          assurectl verify --base HEAD --head HEAD --repository https://github.com/acme/checkout.git 2>/tmp/diag-err.txt | python3 -c "import json,sys; d=json.load(sys.stdin); print('advisory subject repository_uri:', d['subject']['repository_uri'])" || cat /tmp/diag-err.txt
+          echo "manual --ci verify:"
+          assurectl verify --ci --base HEAD --head HEAD --repository https://github.com/acme/checkout.git 2>&1 | head -c 300 || true
       - name: Download (approved)
         if: always()
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
