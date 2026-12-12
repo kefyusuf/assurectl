@@ -48,7 +48,7 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 | Trusted-base resolution (policy + contract from base revision) | ✅ |
 | Signed trusted-root rotation + revocation | ✅ |
 | Reference GitHub Action + self-hostable App | ✅ |
-| Conformance vectors (16 JSON files across 4 protocol surfaces) | ✅ |
+| Conformance vectors v0 (16 structural vectors, 4 surfaces; claim boundary + coverage matrix in `conformance/README.md`) | ✅ (structural) |
 | Dogfooding gate (blocking AUTHORITATIVE receipts on every PR) | ✅ |
 
 ## Trust tiers

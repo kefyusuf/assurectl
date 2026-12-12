@@ -2,7 +2,10 @@
 // for the AssureCTL protocol. It reads JSON vector files from the
 // conformance/ directory and validates each document's structure against
 // the expected schema. Vectors are language-agnostic: any implementation can
-// run the same checks against the same files.
+// run the same checks against the same files. Passing this suite is
+// structural conformance for four surfaces only, not full protocol
+// conformance; see conformance/README.md for the claim boundary and
+// coverage matrix.
 package conformance
 
 import (
