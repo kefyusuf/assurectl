@@ -1,0 +1,64 @@
+# GoReleaser configuration for AssureCTL releases.
+# Docs: docs/releasing.md. Binaries: CLI + App for three OSes x two
+# architectures, raw (unarchived) with one SHA-256 checksums file that
+# the release workflow signs keylessly (Sigstore) and attests (SLSA).
+version: 2
+
+project_name: assurectl
+
+builds:
+  - id: assurectl
+    main: ./cmd/assurectl
+    binary: assurectl
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Version={{.Version}}
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Commit={{.FullCommit}}
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Date={{.Date}}
+
+  - id: assurectl-app
+    main: ./cmd/assurectl-app
+    binary: assurectl-app
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Version={{.Version}}
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Commit={{.FullCommit}}
+      - -X github.com/kefyusuf/assurectl/internal/buildinfo.Date={{.Date}}
+
+archives:
+  # One binary-format archive entry wraps every build as its own raw
+  # binary file (per-binary name template below). A second entry would
+  # duplicate artifacts (verified by snapshot build).
+  - formats: [binary]
+    name_template: "{{ .Binary }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+release:
+  github:
+    owner: kefyusuf
+    name: assurectl
+  draft: false
+  # v0.x is pre-1.0 with an unstable protocol (spec/README.md); mark
+  # releases as pre-release until a 1.0 decision is recorded.
+  prerelease: true

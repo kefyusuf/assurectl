@@ -2,7 +2,17 @@
 
 ## Supported versions
 
-AssureCTL is pre-release software. Only the current `main` branch receives security fixes. No released version is currently designated production-ready.
+AssureCTL is pre-1.0 software (`docs/releasing.md`).
+
+| Version | Supported |
+|---|---|
+| Latest `v0.x.y` tag | Yes (security fixes) |
+| `main` | Yes (fixes land here first) |
+| Older `v0.x.y` tags | No — upgrade to the latest release |
+
+No release is designated production-ready. Tagged releases are signed
+keylessly (Sigstore) with SLSA provenance; verify before trusting a
+binary (`docs/releasing.md`).
 
 ## Reporting a vulnerability
 
