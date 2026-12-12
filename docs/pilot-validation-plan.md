@@ -102,8 +102,10 @@ not a “proceed” signal — demand is measured by the friction/cost log.
 
 ## Decision record
 
-- [ ] Owner approval of this plan (date/initials):
-- [ ] Consumer repository created (name/link):
+- [x] Owner approval of this plan (2026-12-12 — execution approved; disposable consumer path chosen over local-only)
+- [x] Consumer repository created: [kefyusuf/assurectl-pilot-consumer](https://github.com/kefyusuf/assurectl-pilot-consumer) (public, synthetic code only, initial commit `8077929`)
+- [ ] Owner steps pending: register GitHub App (guide §2, incl. `pull_requests: read` + workflow_run subscription), install on the pilot repository, set `ASSURECTL_OIDC_AUDIENCE` repository variable, branch protection requiring `assurectl`, run `assurectl-app` locally wired with tunnel up
+- [ ] Pilot executed; log linked:
 - [ ] Pilot executed; log linked:
 - [ ] Friction metrics recorded (time-to-first-receipt, doc defects):
 - [ ] Gate outcome: **Proceed / Pivot / Stop** (with rationale):
