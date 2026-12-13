@@ -5,8 +5,8 @@ The [assurance status](docs/current-assurance-status.md) is canonical for capabi
 | When | Work | Exit evidence |
 | --- | --- | --- |
 | Completed | The first synthetic GitHub App pilot exercised a passing PR, a failing PR blocked by protection and a delayed-evidence reevaluation. [#70](https://github.com/kefyusuf/assurectl/pull/70) landed onboarding and example fixes. | ADVISORY feasibility observed. About 90 minutes with guidance did not meet the 60-minute unaided target. |
-| Now | Repeat the self-hosted pilot with an unaided operator. [#71](https://github.com/kefyusuf/assurectl/issues/71) | Time to the first successful check, assistance and blockers recorded; all three cases exercised without relaxing checks. |
+| Now | Repeat the self-hosted pilot with an unaided operator. [#71](https://github.com/kefyusuf/assurectl/issues/71) | First useful receipt within 60 minutes from guide start, without an undocumented required step; record assistance and blockers, exercise all three cases, and verify blocked merges in the disposable consumer. |
 | Separate workstream | Track the authority design decision in [#69](https://github.com/kefyusuf/assurectl/issues/69). | Keep the authority tier explicit; do not present an ADVISORY success as authoritative provenance. |
-| After the adoption gate | If a repeat pilot meets the criteria, prepare a small public demo and consider technical feedback channels. | A reviewer can reproduce the workflow from the guide. Managed infrastructure remains outside this roadmap unless a new decision authorizes it. |
+| After the adoption gate | If the repeat pilot records **Proceed**, prepare a small public demo and consider technical feedback channels. | A reviewer can reproduce the workflow from the guide. Managed infrastructure remains outside this roadmap unless a new decision authorizes it. |
 
-Do not reopen or broaden the initial pilot scope to make the metrics pass. Keep credentials, private URLs and real repositories out of any published pilot transcript.
+Record the decision as **Proceed**, **Pivot**, or **Stop** using the pilot plan. Measure the first useful receipt separately from any later successful check. Do not broaden the pilot scope to meet the criteria. Keep credentials, private URLs and real repositories out of any published pilot transcript.
