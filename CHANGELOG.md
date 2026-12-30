@@ -14,6 +14,10 @@ CLI/App binaries. The protocol and schemas remain **v0 / unstable**
   producer profile, and aligns required checks with completion decisions.
 - The self-hosting guide and disposable starter support the independent
   repeat pilot; no new adoption verdict or release is claimed.
+- Documented the live GitHub pilot, clarified App-source-pinned required
+  checks, and expanded the webhook onboarding, secret handling, transport
+  alternatives, troubleshooting and cleanup steps. Independent adoption and
+  authoritative producer provenance remain unqualified.
 - Check summaries include the receipt reference where one was built;
   producer evidence records the actual tested head and invocation timing.
 

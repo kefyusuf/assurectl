@@ -6,6 +6,16 @@ below). No managed infrastructure is authorized by this document.
 **Related:** `docs/superpowers/specs/2026-11-11-managed-scope-design.md`
 (draft proposal, remains a proposal), `docs/current-assurance-status.md`.
 
+**Maintenance clarification:** [ADR-0011](adr/0011-app-exact-head-provenance.md)
+now requires separate exact-head and independently trusted producer/run/artifact
+qualification; the current example is ADVISORY, not AUTHORITATIVE merely
+because an OIDC relay validates. It retains test evidence and posts a receipt
+reference, not a durable receipt. The [2026-12-30 maintainer-led live test](guides/live-pilot-evidence.md)
+verified actual GitHub merge behavior without meeting the independent-adoption
+criterion. The original measurement and Proceed/Pivot/Stop criteria below
+are unchanged. Use the current [self-hosting guide](guides/self-hosting.md)
+for the repeat, including the documented synthetic-only relay fallback.
+
 ## Purpose
 
 Managed-scope investment (hosted App, organization policy control
