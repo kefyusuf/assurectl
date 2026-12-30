@@ -76,6 +76,24 @@ func TestCheckPosterPostsPayload(t *testing.T) {
 	if seenBody["name"] != "assurectl" || seenBody["conclusion"] != "success" {
 		t.Fatalf("body = %#v", seenBody)
 	}
+	output, ok := seenBody["output"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing output: %#v", seenBody)
+	}
+	summary, _ := output["summary"].(string)
+	if !strings.Contains(summary, payload.ReceiptReference.ReceiptSHA256) ||
+		!strings.Contains(summary, payload.ReceiptReference.ChangeSetDigest) ||
+		!strings.Contains(summary, payload.ReceiptReference.Authority) {
+		t.Fatalf("check output omitted receipt reference: %q", summary)
+	}
+	// Evidence unavailable has no receipt. The check must not invent one.
+	if err := client.PostCheck(context.Background(), 7, "acme/checkout", 184, strings.Repeat("b", 40), evidenceUnavailablePayload()); err != nil {
+		t.Fatal(err)
+	}
+	unavailable := seenBody["output"].(map[string]any)["summary"].(string)
+	if strings.Contains(unavailable, payload.ReceiptReference.ReceiptSHA256) || strings.Contains(unavailable, "Receipt SHA-256:") {
+		t.Fatalf("fabricated receipt: %q", unavailable)
+	}
 }
 
 func TestEvidenceSourceMaterializesBundle(t *testing.T) {
@@ -227,6 +245,12 @@ func TestProducerExampleArtifactMatchesAppContract(t *testing.T) {
 	}
 	if strings.Contains(string(example), evidenceArtifactName+"-") {
 		t.Fatalf("producer example must not suffix artifact name %q", evidenceArtifactName)
+	}
+	if !strings.Contains(string(example), "ref: ${{ github.event.pull_request.head.sha }}") {
+		t.Fatal("the producer must check out the exact head it identifies in the envelope")
+	}
+	if strings.Contains(string(example), "id-token: write") || strings.Contains(string(example), "ACTIONS_ID_TOKEN_REQUEST_TOKEN") {
+		t.Fatal("the ADVISORY producer example must not mint or upload an unnecessary bearer token")
 	}
 
 	root, base, head, _ := skeletonFixture(t, domain.OutcomePassed)

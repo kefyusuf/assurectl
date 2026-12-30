@@ -11,12 +11,9 @@ self-hosted AssureCTL App (see `docs/guides/self-hosting.md`). Copy it to
   repository permissions `checks: read & write`, `contents: read`,
   `actions: read`, and `pull_requests: read`, and must be subscribed to
   **Pull request** and **workflow_run** events.
-- Repository variable `ASSURECTL_OIDC_AUDIENCE` set to the App's client
-  ID. The producer mints a GitHub Actions OIDC token for that audience
-  and relays it in the evidence bundle; the App only treats the
-  producer as validated when the token's `repository` and `sha` claims
-  match the resolved subject. Without a valid token the receipt is
-  capped at `ADVISORY`.
+- This is the **ADVISORY** producer profile (ADR-0011). No OIDC
+  audience variable, token permission or bearer-token upload is needed.
+  A successful check here is not independent producer provenance.
 - A `.assurectl/policy.json` whose requirements' `evidence_type` and
   `allowed_producer_types` match the emitted envelope
   (`test-result` / `github-actions` in the example) and a
@@ -33,7 +30,6 @@ for the head SHA:
 assurectl-evidence (artifact name, no suffix)
 └── zip root
     ├── ci-tests.json          evidence envelope (subject = exact head SHA)
-    ├── ci-token.txt           relayed OIDC token (single line)
     └── artifacts/
         └── test-output.txt    captured test output (digest-bound)
 ```
@@ -67,12 +63,22 @@ One binding pitfall (found by the #38 pilot): on `pull_request` runs,
 envelope's `subject.revision` must be
 `${{ github.event.pull_request.head.sha }}` or the App classifies the
 evidence as stale (`OTHER_REVISION`) and the verdict is INDETERMINATE.
+The sample checks out that exact head before testing. Tests do not qualify
+a simulated merged tree; require branches up to date and test the actual
+merge/release candidate separately.
 
 ## Trust note
 
-Uploaded evidence is not believed on its own. The App resolves the gate
-documents from the base revision, binds evidence to the exact head
-revision, verifies artifact digests, and caps authority at `ADVISORY`
-unless the relayed OIDC token validates against the repository and head
-SHA (ADR-0010). The envelope's claimed producer identity alone earns
-nothing.
+The App resolves the base gate, binds evidence to the exact PR head and
+checks digests. The public example deliberately stays ADVISORY; a candidate
+can change its own workflow or tests. A valid provider-signed identity
+token by itself does not establish an independently trusted workflow or
+bind its bytes to a test invocation. The optional token parser/relay
+adapter is retained as a development interface, not a qualified
+authoritative GitHub integration. See [ADR-0011](../../docs/adr/0011-app-exact-head-provenance.md)
+before evaluating an alternative producer. Do not upload bearer credentials
+in publicly downloadable artifacts.
+
+For the repeat adoption experiment, use the
+[disposable pilot fixture](pilot-fixture/) and the
+[operator protocol](../../docs/guides/independent-pilot.md).

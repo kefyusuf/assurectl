@@ -57,6 +57,10 @@ jobs:
       - name: Test with race detector
         run: go test -race -coverprofile=coverage.out ./...
 
+      - name: Verify disposable pilot fixture
+        working-directory: examples/app-producer/pilot-fixture
+        run: go test -race -count=1 ./...
+
       - name: Build CLI
         run: go build -trimpath -o /tmp/assurectl ./cmd/assurectl
 

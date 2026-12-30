@@ -1,0 +1,11 @@
+{
+  "schema_version": "assurectl/verification-contract/v0",
+  "work_unit": {
+    "id": "synthetic-adoption-pilot",
+    "type": "pull_request",
+    "objective": "Verify the disposable arithmetic test suite"
+  },
+  "acceptance_criteria": [
+    {"id": "crit-ci-tests", "statement": "The synthetic sum test passes at the candidate head.", "requirements": ["ci-tests"]}
+  ]
+}

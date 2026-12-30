@@ -209,6 +209,12 @@ func (c *githubClient) PostCheck(ctx context.Context, installation int64, reposi
 	body.Conclusion = payload.Conclusion
 	body.Output.Title = payload.Title
 	body.Output.Summary = payload.Summary
+	// Publish only the bounded receipt reference, not the receipt or the
+	// evidence bundle. Transient unavailability has no receipt to reference.
+	ref := payload.ReceiptReference
+	if ref.ReceiptSHA256 != "" && ref.ChangeSetDigest != "" && ref.Authority != "" {
+		body.Output.Summary += fmt.Sprintf("\n\nAuthority: %s\n\nChange-set SHA-256: %s\n\nReceipt SHA-256: %s", ref.Authority, ref.ChangeSetDigest, ref.ReceiptSHA256)
+	}
 
 	encoded, err := json.Marshal(body)
 	if err != nil {

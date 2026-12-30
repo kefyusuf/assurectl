@@ -8,6 +8,16 @@ CLI/App binaries. The protocol and schemas remain **v0 / unstable**
 
 ## [Unreleased]
 
+### Changed
+
+- ADR-0011 retains exact-head App provenance, clarifies the ADVISORY
+  producer profile, and aligns required checks with completion decisions.
+- The self-hosting guide and disposable starter support the independent
+  repeat pilot; no new adoption verdict or release is claimed.
+- Check summaries include the receipt reference where one was built;
+  producer evidence records the actual tested head and invocation timing.
+
+
 ## [0.1.0] - 2026-12-12
 
 First tagged release. Pre-1.0: APIs and protocol artifacts may still

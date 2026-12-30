@@ -20,6 +20,8 @@ AssureCTL is an open, deterministic, revision-bound assurance authority for soft
 - `assurectl init` for migration producer scaffolding;
 - a dogfooding gate: this repository's own PRs are verified blocking under the base's gate.
 
+The [App producer profile](docs/adr/0011-app-exact-head-provenance.md) is ADVISORY; no live authoritative producer is qualified. The independent adoption pilot remains Pivot.
+
 Not production-ready. Sigstore keyless signing, transparency logs, retention storage, and organization policy control planes are managed-scope items not yet implemented.
 
 ## Why this exists

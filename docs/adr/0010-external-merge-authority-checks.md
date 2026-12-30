@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-11-05
 
+**Maintenance note:** [ADR-0011](0011-app-exact-head-provenance.md) clarifies the exact-head and GitHub check-conclusion boundary; no live authoritative producer path is qualified.
+
 ## Context
 
 Workflow-defined verification (M2/M3 slices 1–2) has a structural gap: for `pull_request` events GitHub runs the workflow file from the merge ref, so the candidate can edit the verifying workflow itself. The pinned verifier binary and the base's gate bound that window, but only an actor outside the repository closes it. Foundation design §11 Tier 2 names that actor: a GitHub App publishing a required check whose expected source is pinned to the App. Foundation §17 also asks where the App sits between the Apache-2.0 open-source scope and the potential managed scope.
