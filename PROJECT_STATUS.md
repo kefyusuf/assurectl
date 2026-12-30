@@ -44,7 +44,7 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 | Waiver engine (explicit opt-in, rotation, revocation, scope/timing) | ✅ |
 | Decision kernel (deterministic precedence, kernel-verified receipts) | ✅ |
 | CLI (`verify`, `sign-receipt`, `verify-receipt`, `sign-root`, `init`) | ✅ |
-| GitHub Actions OIDC producer identity validation | ✅ |
+| GitHub Actions OIDC signature/claims extraction (App authoritative producer unqualified, ADR-0011) | ✅ |
 | Trusted-base resolution (policy + contract from base revision) | ✅ |
 | Signed trusted-root rotation + revocation | ✅ |
 | Reference GitHub Action + self-hostable App | ✅ |
@@ -57,7 +57,7 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 |---|---|---|---|
 | Advisory | `ADVISORY` | Local workspace evaluation, no flags | No |
 | CI-asserted | `CI_ASSERTED` | GitHub Actions runner assertion, subject cross-checks enforced | Depends on workflow protection |
-| Authoritative | `AUTHORITATIVE` | Trusted-base resolution + validated producer identity + external check posting | Yes (with App + branch protection) |
+| Authoritative | `AUTHORITATIVE` | Local trusted-base resolution; App needs qualified independent producer (ADR-0011) | App path not yet qualified |
 
 ## Architecture decisions
 
@@ -73,6 +73,7 @@ receipt builder (in-toto statement over DSSE with Ed25519)
 | ADR-0008 | Waiver inputs are advisory, explicit, never authoritative |
 | ADR-0009 | Resolve policy/contract from base revision |
 | ADR-0010 | Merge-gating checks posted from outside the repository |
+| ADR-0011 | Exact-head App provenance and fail-closed check mapping |
 
 ## Roadmap status
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://assurectl.dev/schemas/check-payload.v0.schema.json",
   "title": "AssureCTL app check payload v0 (unstable draft)",
-  "description": "The check-run payload the reference GitHub App posts (ADR-0010). The conclusion is mapped from the receipt's completion_decision exactly as the CLI exit codes are; it never overrides the receipt. Unstable v0 draft: syntax checks are not full JSON Schema validation.",
+  "description": "The check-run payload the reference GitHub App posts (ADR-0010). The conclusion is mapped from the receipt's completion_decision without changing the receipt. Neutral remains in the unstable v0 vocabulary for compatibility, but must not represent a non-affirmative merge decision (ADR-0011). Unstable v0 draft: syntax checks are not full JSON Schema validation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["name", "conclusion", "title", "summary", "receipt_reference"],

@@ -15,6 +15,16 @@ claim.
 in this document require owner approval and exact-revision verification
 evidence (see "Evidence required before stronger claims").
 
+## Post-baseline maintenance clarification
+
+[ADR-0011](adr/0011-app-exact-head-provenance.md) (#69) rejects merge-SHA
+promotion. The App's real producer signature/claim extraction is not
+full workflow/run provenance qualification; the current PR example is
+ADVISORY-only. No live AUTHORITATIVE producer is evidenced. The earlier
+baseline's synthetic-token statements describe tests, not a qualified
+provider integration. No protocol, production or managed-scope
+capability is promoted by this correction.
+
 ## Authority tiers, distinguished
 
 ADR-0007, ADR-0009, and ADR-0010 define four distinct things that
@@ -25,7 +35,7 @@ summaries often conflate:
 | Local advisory evaluation (`assurectl verify`, no flags) | Workspace inputs evaluated deterministically; authority capped at `ADVISORY` | No |
 | Local trusted-base evaluation (`verify --trusted-base`, ADR-0009) | Contract and project policy resolved from the subject's base revision, so the candidate cannot weaken its own gate; receipt authority `AUTHORITATIVE` **for that local evaluation** | Only together with an independent check poster and branch protection (below) |
 | CI-asserted evaluation (`verify --ci`, reference GitHub Action) | The GitHub Actions runner asserts producer context; receipt authority `CI_ASSERTED`. The runner is inside the candidate repository's workflow machinery | Depends on workflow protection; never independent authority |
-| App-posted check (`assurectl-app`, ADR-0010) | A self-hosted App outside the repository resolves the base gate, validates the CI OIDC token, and posts the required check. This is the independent merge authority **when deployed on an operator's own infrastructure** | Yes, for operators who deploy it; no hosted instance exists |
+| App-posted check (`assurectl-app`, ADR-0010) | A self-hosted App outside the repository resolves the base gate, can extract CI OIDC claims, and posts the required check. A qualified independently trusted producer is required for AUTHORITATIVE | ADVISORY pilot observed; no qualified live authoritative producer or hosted instance |
 | Signed receipt verification (in-toto/DSSE + Ed25519, ADR-0006) | Cryptographic integrity and issuer identity of a receipt against a trusted root. Orthogonal to authority tier: a valid signature proves *who issued this receipt*, not that the evaluation tier was merge-grade | n/a (integrity property) |
 
 Operational fact for *this* repository: branch protection requires the

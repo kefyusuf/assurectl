@@ -6,7 +6,7 @@ This document describes the operational posture `assurectl verify --ci` assumes 
 
 A receipt with `authority: CI_ASSERTED` says: *a GitHub Actions runner supplied a verification context, that context agreed with the resolved repository identity and head revision, and the evaluation that followed is reproducible from the recorded inputs.* It does **not** say:
 
-- that the runner's identity was cryptographically validated (OIDC token validation is deferred to a later milestone);
+- that the runner's identity was cryptographically validated (the CLI assertion path does not use the App OIDC adapter);
 - that the workflow was protected against edits by the candidate change;
 - that the receipt is merge-grade (foundation design §11: Tier 1 is "not automatically equivalent to an independent authority").
 
@@ -62,9 +62,14 @@ To make the check *required* for merges, add it in branch protection (repository
 Three boundaries to keep in mind:
 
 - **The workflow file travels with the PR.** For `pull_request` events GitHub runs the workflow definition from the merge ref, so a PR can still edit `ci.yml`. Two facts bound the window: the action installs `assurectl` at an immutable module revision, and the receipt records the base's gate. Making the check required closes most of the rest: removing the job from the workflow then shows as a missing required check.
-- **The definitive closure is the GitHub App** (next slice): checks posted from outside the repository cannot be edited by the PR.
+- **The independent posting path is the GitHub App**: check source pinning prevents PR edits to the App's check; producer provenance is a separate trust boundary (ADR-0011).
 - **`AUTHORITATIVE` receipts assert local facts**: the gate documents came from the recorded base revision. They do not validate the runner's identity or replace branch protection.
 
 ## Outlook
 
-Later milestones replace the assertion boundary with validation: trusted-base policy resolution and a source-pinned GitHub App (M3), in-toto/DSSE/Sigstore-signed attestations with replay protection (M4). Until then, keep the verification job visible but non-blocking; when authoritative receipts arrive, flipping the gate to required is a branch-protection decision backed by a receipt whose provenance the evaluator has actually checked.
+The self-hosted App posts checks independently, but the current PR producer
+is ADVISORY-only. Neither the local trusted-base receipt nor a successful
+App check proves independent producer provenance. See [ADR-0011](../adr/0011-app-exact-head-provenance.md)
+and the [independent pilot](independent-pilot.md). Do not substitute a
+privileged pull_request_target job for an exact-head execution or treat a
+GitHub neutral conclusion as blocking.

@@ -140,10 +140,19 @@ managed infrastructure is approved by this pilot.
 | F3 | Quick-tunnel hostname rotates per restart; registered webhook URL silently went stale (root cause of the first failed deliveries) | High | Guide: tunnel-restart warning + update-URL step |
 | F4 | App ID / private-key mismatch → `installation token exchange failed with status 401` on every delivery | Medium | Guide troubleshooting entry; resolved by regenerating the key |
 | F5 | **Producer example bug**: envelope bound to `GITHUB_SHA` (ephemeral merge commit on PR runs) → evidence STALE → INDETERMINATE verdict on first real evaluation | **High** | Fixed: bind `pull_request.head.sha` in `examples/app-producer/ci.yml` + README pitfall note |
-| F6 | **Design gap**: GitHub OIDC `sha` claim for `pull_request` workflows is the merge SHA, so `AUTHORITATIVE` is unreachable for PR producers (App caps at ADVISORY — fail-closed and safe, but the top tier needs a merge-commit-aware validation design) | Medium | Follow-up issue; requires ADR before any validation change |
+| F6 | **Design gap**: GitHub OIDC `sha` claim for `pull_request` workflows is the merge SHA, so `AUTHORITATIVE` is unreachable for PR producers (App caps at ADVISORY — fail-closed and safe, but the top tier needs a merge-commit-aware validation design) | Medium | [ADR-0011](adr/0011-app-exact-head-provenance.md) rejects merge-SHA promotion; stronger producer path is unqualified |
 | F7 | App prints nothing on startup — silence looks like a hang; second instance fails with bind error (the only signal) | Low | Guide readiness note |
 
 Costs: negligible GitHub Actions minutes (disposable repo), free-tier
 tunnel, ~2 operator-hours including guided troubleshooting. Comprehension
 check passed by pilot end (operator diagnosed the 401 delivery error from
 Recent Deliveries unprompted).
+
+## Repeat pilot (#71) - not executed
+
+The gate remains **Pivot**. The updated [operator protocol](guides/independent-pilot.md)
+provides a disposable starter and blank recording form. Repository maintenance,
+synthetic local tests and CI do not substitute for an unaided operator. Record
+which revision and producer profile are used; the head-bound ADVISORY example
+no longer uploads an OIDC bearer (ADR-0011). Do not recategorize the original
+90-minute guided run or claim a new outcome before the actual experiment.

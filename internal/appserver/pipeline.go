@@ -84,7 +84,7 @@ func EvaluatePullRequest(ctx context.Context, event PullRequestEvent, deps Depen
 	// A validated producer context is earned, never assumed: the token must
 	// bind the exact repository and head revision (ADR-0010 section 4).
 	authority := domain.AuthorityAdvisory
-	if ciToken != "" {
+	if ciToken != "" && deps.TokenValidator != nil {
 		claims, validateErr := deps.TokenValidator.Validate(ctx, ciToken, ExpectedClaims{
 			Repository: resolution.Subject.RepositoryURI,
 			SHA:        event.HeadSHA,
@@ -173,15 +173,14 @@ func evidenceUnavailablePayload() CheckPayload {
 }
 
 // buildCheckPayload maps the receipt onto the check-payload.v0 protocol:
-// the conclusion is derived exactly like the CLI exit codes and never
-// overrides the receipt.
+// only affirmative completion decisions may post success. GitHub treats
+// neutral as successful for required checks, so BLOCKED and unknown decisions
+// must post failure without changing the underlying receipt.
 func buildCheckPayload(built receipt.Receipt) CheckPayload {
-	conclusion := "neutral"
+	conclusion := "failure"
 	switch built.CompletionDecision {
 	case domain.DecisionApproved, domain.DecisionAcceptedWithRisk:
 		conclusion = "success"
-	case domain.DecisionRejected:
-		conclusion = "failure"
 	}
 	digest, err := built.Digest()
 	receiptDigest := ""
