@@ -66,7 +66,7 @@ Linux/macOS/Git Bash (requires OpenSSL):
 ```bash
 umask 077
 secret_dir=$(mktemp -d "$HOME/.assurectl-pilot.XXXXXX")
-openssl rand -hex 32 | tr -d '\n' > "$secret_dir/webhook-secret.txt"
+openssl rand -hex 32 | tr -d '\r\n' > "$secret_dir/webhook-secret.txt"
 ```
 
 Windows PowerShell 7+ (no OpenSSL dependency):
