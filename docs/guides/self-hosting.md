@@ -1,126 +1,358 @@
-# Self-Hosting the AssureCTL App
+# Self-host the AssureCTL GitHub App
 
-This runbook walks through running your own instance of the reference GitHub App (`assurectl-app`) so that merge-gating checks are posted from outside your repositories (ADR-0010). It claims nothing the code does not implement: the App resolves the gate documents from the base revision, ingests CI-produced evidence, and posts a check whose conclusion derives from the receipt — nothing more.
+Start here to run the reference App against one disposable public repository.
+The App receives GitHub webhooks, evaluates head-bound CI evidence against the
+base revision's policy and contract, then posts the `assurectl` check. GitHub
+branch protection decides whether a merge can proceed.
 
-## 1. Prerequisites
+**Scope:** the example is ADVISORY. The [live GitHub pilot](live-pilot-evidence.md)
+verified source-pinned merge enforcement, not independently trusted producer
+provenance, unattended production hosting or unaided adoption. Do not install
+this evaluation profile on production repositories as an authoritative gate.
 
-- Go 1.26.x or 1.27.x (the `go.mod` floor and the CI matrix) and `git` in `PATH` (worktree fetching shells out to `git`);
-- a GitHub App registration (step 2);
-- repositories whose CI produces an artifact named exactly `assurectl-evidence` containing the evidence bundle contents at the zip root (no bearer token in the ADVISORY example). Use the runnable [producer example](../../examples/app-producer/README.md); the reference action uploads a receipt, and this repository's matrix workflow uses suffixed names.
+## 1. Prerequisites and setup order
 
-## 2. Register the App
+- Go 1.26.x or 1.27.x, Git, and access to a GitHub account that can register
+  an App and administer a dedicated public repository.
+- A fresh AssureCTL checkout at the revision you intend to evaluate: the
+  historical `v0.1.0` release does not contain the latest pilot changes.
+- One disposable repository containing only synthetic data. Follow
+  [create the consumer](independent-pilot.md#1-disposable-consumer) for the
+  runnable Go fixture, contract, policy and workflow. Do not use customer code,
+  private repositories or the AssureCTL source repository for this exercise.
+- For local setup, use a free temporary connection (step 2), or a controlled
+  HTTPS endpoint you already operate. GitHub cannot reach your `localhost`.
 
-1. GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**;
-2. set the webhook URL to your `assurectl-app` endpoint (`https://your-host/webhook`) and a webhook secret. For a disposable local App, a free quick tunnel to `http://127.0.0.1:18080` is sufficient. If you expose the App through a quick tunnel (cloudflared/ngrok free), the hostname **changes on every tunnel restart** — update this URL after each restart or deliveries go to a dead address (pilot finding, #38);
-3. grant **Repository permissions**: `checks: read & write`, `contents: read`, `actions: read`, `pull_requests: read` (the last resolves the pull request behind a completed workflow run);
-4. subscribe to **Pull request** and **workflow_run** events (workflow_run drives bounded re-evaluation when evidence was not yet available);
-5. note the **App ID** and download the **private key** (PEM);
-6. the optional OIDC audience is irrelevant to the ADVISORY example; no token is requested.
+```text
+GitHub webhook (HTTPS) -> endpoint or test relay -> 127.0.0.1:18080/webhook
+    | GitHub signs request with webhook secret        | App verifies HMAC
+    |                                                  v
+    |                                    fetch exact base/head + evidence
+    |                                                  |
+    +-- GitHub Checks API <-----------------------------+
+            |
+            v
+    main branch protection (expected App source)
+```
 
-## 3. Build and run the App
+Order: build -> prepare secrets -> choose endpoint -> register App -> start
+App -> install on one synthetic repo -> verify deliveries -> open test PR ->
+require its check on `main` -> attempt passing and blocked merges.
 
-Build both binaries from the revision you are qualifying. For an independent
-pilot record the exact checked-out SHA before building; do not silently
-checkout an older revision from a historical example.
-`TestSelfHostingGuideDocumentsExecutableWiredCommand` pins the documented
-flag wiring to the binary (local test, not live GitHub acceptance).
+From the checkout, build and record the source SHA:
 
 ```bash
-git clone https://github.com/kefyusuf/assurectl.git
-cd assurectl
 git rev-parse HEAD
 go build -trimpath -o assurectl ./cmd/assurectl
 go build -trimpath -o assurectl-app ./cmd/assurectl-app
 ```
 
-Windows PowerShell: use the same commands with output names
-`assurectl.exe` and `assurectl-app.exe`. Launch with `.\assurectl-app.exe`
-and absolute paths to private key and webhook secret files stored outside
-the clone. For the disposable ADVISORY pilot omit `--oidc-audience` (the
-default is the numeric App ID); no token-relay setup is needed.
+Windows PowerShell:
 
-Prepare the secret files first (the App exits immediately if either is missing):
-
-1. Save the downloaded private key as `/secure/app.private-key.pem` (the download's filename differs; rename it or adjust `--private-key-path` to match `dir` output);
-2. write the webhook secret from step 2 to `/secure/webhook-secret.txt` containing **only** the secret — no trailing newline (e.g. PowerShell `Set-Content -NoNewline`, or `printf %s "$SECRET" > file`). A trailing newline makes every GitHub delivery fail signature verification.
-
-Replace every `<...>` placeholder below with your real values before running — do not paste them literally (pilot finding: PowerShell rejects `<` outright). A single-line form avoids continuation-line mistakes:
-
-```bash
-./assurectl-app --app-id 123456 --private-key-path /secure/app.private-key.pem --webhook-secret-path /secure/webhook-secret.txt --api-base-url https://api.github.com --remote-template 'https://github.com/%s.git' --listen '127.0.0.1:18080'
+```powershell
+git rev-parse HEAD
+go build -trimpath -o assurectl.exe ./cmd/assurectl
+go build -trimpath -o assurectl-app.exe ./cmd/assurectl-app
 ```
 
-Run the App in wired mode (the mode that posts merge-gating checks):
+Prepare a private directory **outside the clone**, not in a shared/synced
+folder; the PEM is the App's API authentication credential, not the webhook
+secret. Generate 32 random bytes as a hex webhook secret, written without a
+trailing newline. Keep it local and paste the exact value into GitHub only.
+Do not put it in CLI arguments, a Git file, an artifact, chat or screenshots.
+
+Linux/macOS/Git Bash (requires OpenSSL):
 
 ```bash
-./assurectl-app \
-  --app-id 123456 \
-  --private-key-path /secure/app.private-key.pem \
-  --webhook-secret-path /secure/webhook-secret.txt \
-  --api-base-url https://api.github.com \
-  --remote-template 'https://github.com/%s.git' \
-  --listen '127.0.0.1:18080'
+umask 077
+secret_dir=$(mktemp -d "$HOME/.assurectl-pilot.XXXXXX")
+openssl rand -hex 32 | tr -d '\n' > "$secret_dir/webhook-secret.txt"
 ```
 
-The two modes are explicit, and the flag default decides which one you get:
+Windows PowerShell 7+ (no OpenSSL dependency):
 
-- **Skeleton mode** — `--api-base-url` omitted or empty. The CLI default for `--api-base-url` is **empty**, not `https://api.github.com`. No adapters are wired: webhooks are signature-verified, but `pull_request` evaluation fails closed (`app: ports are not wired`). Use this mode only to verify that the webhook secret and endpoint are reachable.
-- **Wired mode** — `--api-base-url` set (for github.com, pass `https://api.github.com` explicitly; there is no default) and `--remote-template` set. The process exits at startup if the private key is unreadable or the remote template is missing. Wired mode is not decided by the private key alone: without `--api-base-url` the key file is not even read.
+```powershell
+$secretDir = Join-Path $HOME ('.assurectl-pilot-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $secretDir -ErrorAction Stop | Out-Null
+$bytes = [byte[]]::new(32)
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$secret = [Convert]::ToHexString($bytes).ToLowerInvariant()
+[IO.File]::WriteAllText((Join-Path $secretDir 'webhook-secret.txt'), $secret, [Text.Encoding]::ASCII)
+Remove-Variable secret,bytes
+```
 
-Other notes:
+On Windows, verify that only your account and trusted system administrators
+can access the directory (Properties > Security). Open the secret file in a
+local editor when entering it into GitHub; never include it in a recording or
+shared console. Move the downloaded PEM into this same directory in step 3.
 
-- Secrets are read from files and never logged; worktree fetches use the configured `--remote-template` only — webhook payloads never name a remote.
-- The private key never leaves the process; the App JWT lives for ten minutes and installation tokens are cached until near expiry.
+## 2. Choose the webhook connection
 
-### Readiness and acceptance
+| Connection | Webhook URL in GitHub | When to use |
+| --- | --- | --- |
+| Smee development relay | `https://smee.io/YOUR_CHANNEL` (no `/webhook` suffix) | Documented working fallback in the live pilot; **public synthetic data only** |
+| Cloudflare Quick Tunnel | `https://YOUR_HOST.trycloudflare.com/webhook` | Temporary local testing; public HTTPS, no uptime guarantee, hostname changes on restart |
+| Your controlled HTTPS reverse proxy | `https://your-controlled-host.example/webhook` | Stable endpoint under your control; requires separately operated host/TLS, not a production qualification |
 
-Local wiring acceptance (no GitHub installation involved):
+The local receiver always stays `127.0.0.1:18080/webhook`. If using a different
+port, change the App launch, relay/tunnel target and local probes together.
+Never open the entire workstation to the internet or disable TLS/HMAC checks.
+GitHub requests must reach the endpoint without an interactive sign-in page.
 
-1. Run `curl -i -X POST http://127.0.0.1:18080/webhook` (Windows: `curl.exe`). An unsigned or incorrectly signed `POST` returns `401 invalid signature` — the listener is up and the webhook secret was loaded.
-2. A correctly HMAC-signed `ping` event (`X-GitHub-Event: ping`) returns `200` — the signature-verification path works.
+### Option A: Smee (synthetic public pilot only)
 
-The App prints nothing on successful startup (pilot finding: silence is indistinguishable from a hang) — the probes above are how you confirm it is up; starting a second instance fails with `bind: address already in use`, which proves the first is running.
+[GitHub's own webhook documentation](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/using-webhooks-with-github-apps)
+explains this development relay. Smee channels are not authenticated; anyone
+with the channel URL can view the delivered payloads. Use a new channel only
+for the synthetic public fixture. Do not send credentials, private data or
+real repository webhooks through it; do not share the channel URL.
 
-Neither probe distinguishes skeleton from wired mode; the mode is determined by the flags you passed and successful startup. Troubleshooting the pilot's actual failure (Recent Deliveries → `500 evaluate: ... installation token exchange failed with status 401`): the App ID / private key pair does not match the registered App — generate a replacement private key in the App settings, revoke the old key if it is no longer needed, save the new key to the path above, and restart the App. Actual GitHub installation acceptance is separate: install the App (steps 2 and 4), open a pull request in a repository whose CI produces the evidence bundle, and confirm an `assurectl` check run posted by the App installation appears. Passing the local probes does not prove installation permissions.
+1. Open [smee.io](https://smee.io/) and choose **Start a new channel**.
+2. Copy the assigned channel URL. In a second terminal with Node.js/npm,
+   run the forwarding client. Version `5.0.0` was used in the live pilot;
+   this invocation installs it on demand without a global npm install.
 
-## 4. Install and gate
+Bash:
 
-1. Install the App on the target repositories;
-2. In the disposable repository's branch protection, make `assurectl` required and select the expected GitHub App source. Require branches to be up to date and disable bypass. Verify an ordinary merge attempt is refused on a failed check; the name alone does not identify the source.
-3. keep the repository's own workflow verification (the reference action) as developer feedback; the App's check is the merge authority.
+```bash
+read -r -p 'Smee channel URL: ' channel
+npm exec --yes --package=smee-client@5.0.0 -- smee --url "$channel" --target http://127.0.0.1:18080/webhook
+```
+
+PowerShell:
+
+```powershell
+$channel = Read-Host 'Smee channel URL'
+npm exec --yes --package=smee-client@5.0.0 -- smee --url $channel --target http://127.0.0.1:18080/webhook
+```
+
+Wait for `Connected` and `Forwarding`; leave this terminal running. The
+channel URL itself (without `/webhook`) goes into GitHub. The client forwards
+original webhook signatures to the App, which still validates them. After the
+App starts, expect forwarded `POST .../webhook - 200` for successful events.
+An HTTP 200 from Smee alone is not proof that the local App processed it.
+
+### Option B: Cloudflare Quick Tunnel
+
+Install `cloudflared` using the [official instructions](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+In a separate terminal, run and keep it running:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:18080 --no-autoupdate
+```
+
+Copy the assigned HTTPS hostname and append `/webhook`. Store it only in the
+App settings. Restarting the tunnel changes the hostname: update GitHub's
+webhook URL each time. The initial ping may fail before the App starts; verify
+and redeliver in step 4. A connected tunnel does **not** guarantee DNS works or
+that GitHub can reach the receiver. If DNS or deliveries fail, see step 6.
+
+### Option C: controlled HTTPS endpoint
+
+For real repository data, operate a dedicated endpoint in your own trust
+boundary. Terminate TLS with a valid certificate, forward only the intended
+`POST /webhook` to the dedicated App listener, preserve the exact body and
+`X-Hub-Signature-256`/`X-GitHub-Event` headers, and keep credential files and
+other workstation services inaccessible. Configure appropriate network,
+logging/redaction, timeout, resource and operator controls. This document
+qualifies only the synthetic pilot, not a production reverse-proxy recipe.
+
+## 3. Register the App and start it
+
+Use [GitHub App registration](https://github.com/settings/apps/new) (or GitHub
+profile > Settings > Developer settings > GitHub Apps > New GitHub App).
+See the [official registration guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app).
+For an organization, use its own developer settings and authorized owner.
+
+| Registration field | Value |
+| --- | --- |
+| App name | Unique name, e.g. `AssureCTL pilot YOUR-NAME` |
+| Homepage URL | The synthetic consumer repository URL |
+| Callback / setup URLs | Leave empty |
+| Request user authorization (OAuth) | Off; no user tokens or Client Secret needed |
+| Webhook Active | On |
+| Webhook URL | Exact URL from step 2; NOT localhost |
+| Webhook secret | Exact generated string from step 1; never the PEM |
+| SSL verification | Enabled |
+| Where can the App be installed? | Only on this account (private App) |
+
+Under **Repository permissions**, configure only:
+
+| Permission | Access | Why |
+| --- | --- | --- |
+| Checks | Read and write | Post decision checks |
+| Contents | Read | Repository context; public Git checkout is also required |
+| Actions | Read | Locate/download CI evidence artifact |
+| Pull requests | Read | Resolve PR for completed workflow run |
+| Metadata | Read (automatic) | Repository identity |
+
+All other repository, organization and account permissions stay at no access.
+Under **Subscribe to events**, select **Pull request** and **Workflow run**.
+The latter drives automatic reevaluation after the evidence upload. Create
+App. On its settings page copy the **numeric App ID** (not Client ID or
+installation ID). Open **Credentials > Key pairs > New key**, or **Generate
+a private key** in the older layout, download the PEM and move it to
+`app.private-key.pem` inside the private directory from step 1. Restrict it
+(e.g. `chmod 600 "$secret_dir/app.private-key.pem"` on Unix). Do not create a
+personal access token or use an account-wide App installation for this pilot.
+
+Start the **wired mode** using the same terminal as the secret setup and the
+actual App ID. Use the exact local path to the PEM; never paste the PEM value.
+
+Bash:
+
+```bash
+read -r -p 'Numeric GitHub App ID: ' app_id
+./assurectl-app --app-id "$app_id" --private-key-path "$secret_dir/app.private-key.pem" --webhook-secret-path "$secret_dir/webhook-secret.txt" --api-base-url https://api.github.com --remote-template 'https://github.com/%s.git' --listen '127.0.0.1:18080'
+```
+
+Windows PowerShell:
+
+```powershell
+$appId = Read-Host 'Numeric GitHub App ID'
+.\assurectl-app.exe --app-id $appId --private-key-path (Join-Path $secretDir 'app.private-key.pem') --webhook-secret-path (Join-Path $secretDir 'webhook-secret.txt') --api-base-url https://api.github.com --remote-template 'https://github.com/%s.git' --listen '127.0.0.1:18080'
+```
+
+If restarting in a new terminal, restore the actual private directory path
+(variable `secret_dir`/`$secretDir`) first. Do not use literal placeholders.
+The App normally prints nothing when it starts; keep the terminal running.
+`TestSelfHostingGuideDocumentsExecutableWiredCommand` pins the wiring flags.
+
+- **Skeleton mode**: omitting `--api-base-url` leaves the ports unwired and
+  PR evaluation fails closed. It is not a GitHub integration test.
+- **Wired mode**: explicit API URL, remote template and readable PEM wire
+  GitHub adapters. The API URL default is empty, not github.com. The
+  ADVISORY producer does not need `--oidc-audience` or a token relay.
+- The private key stays on the App host; short-lived App JWTs and installation
+  tokens are used for GitHub API requests. Keep the App host trusted.
+
+## 4. Install and verify each layer before enabling protection
+
+**Local receiver:** in another terminal, run:
+
+```bash
+curl -i -X POST http://127.0.0.1:18080/webhook
+```
+
+PowerShell: use `curl.exe` instead of the `curl` alias. Expected `401 invalid
+signature` means the listener is reachable and rejects unsigned requests.
+A connection refusal indicates that the process/port is wrong. This probe
+alone does not prove GitHub delivery or successful API authentication.
+For the direct HTTPS tunnel, make the same unsigned POST to its `/webhook`
+URL and expect 401 there too (do not use this probe on the Smee channel).
+
+**Install:** App settings > **Install App** > Install on your account >
+**Only select repositories** > choose your one disposable repository >
+Install. Reopen the installation settings and verify exactly one selected
+repository. A default **All repositories** selection is out of scope.
+
+**Signed delivery:** App settings > **Advanced > Recent Deliveries**. Inspect
+the `ping` or installation event and its response. Redeliver a failed *ping*
+if the receiver was not running; the App should accept the GitHub-signed
+request (`200`). For Smee, also check the client shows local POST 200.
+[View deliveries](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/viewing-webhook-deliveries)
+and [redeliver failed events](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks)
+without changing the secret or disabling verification. Do not publish payloads
+or signed headers. A successful ping does not establish installation token
+exchange or check posting.
+
+**First PR:** ensure the consumer has `.assurectl/contract.json`,
+`.assurectl/policy.json` and `.github/workflows/ci.yml` from the fixture on
+`main`. The producer tests the PR's exact head and uploads one artifact named
+`assurectl-evidence`. Open the passing PR described in
+[the pilot protocol](independent-pilot.md#3-evidence-cases). GitHub Actions
+should run; the App may initially post a failed evidence-unavailable check.
+After the workflow completes, expect `assurectl` success with `APPROVED` and
+`ADVISORY`, a change-set digest and receipt SHA-256 in the check summary.
+Record the head SHA, check link, receipt reference and time. A GitHub Actions
+job being green does not establish a successful App check.
+
+**Branch protection:** once that App check appears, open the synthetic
+repository's Settings > Branches > Add branch protection rule (or equivalent
+ruleset). Configure:
+
+- Target `main`, require a pull request before merging (zero approvals for
+  this single-operator synthetic experiment).
+- Require status checks to pass. Add `assurectl` and select the **specific
+  App** as expected source, not `Any source` or GitHub Actions.
+- Require branches up to date before merging. Disable bypass, including for
+  administrators. Do not require the producer CI job as a second gate in this
+  experiment: the point is to attribute rejection to the App check itself.
+- Keep deletion/force-push protection enabled. Save and verify the actual rule.
+
+See [GitHub protected branch rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+Optionally inspect saved configuration with the authenticated GitHub CLI (read
+only; replace the example with your test repo):
+
+```bash
+gh api repos/OWNER/PILOT_REPO/branches/main/protection --jq '{required_status_checks,enforce_admins,required_pull_request_reviews}'
+```
+
+For classic protection, confirm `required_status_checks.checks` contains
+`context: assurectl` and the numeric App ID, `strict: true`, and
+`enforce_admins.enabled: true`. Never use an admin override. Now exercise the
+passing, failing and delayed-evidence cases in the independent pilot protocol.
+The expected outcomes are real accepted/rejected merges, not screenshots of
+check badges. The [live pilot record](live-pilot-evidence.md) gives concrete
+examples and the additional stale-bundle and wrong-source checks.
 
 ## 5. What the check claims
 
-Timing: evidence exists only after the producer workflow uploads it. If a
-pull request event arrives first, the App posts a visible **failed** check
-(“evidence unavailable”) — never a silent pass, never an absent check.
-When the producer workflow run completes, the App receives a
-`workflow_run` event, resolves the associated pull request, and
-re-evaluates automatically; a later `synchronize` also re-evaluates. See
-[`examples/app-producer/README.md`](../../examples/app-producer/README.md)
-for the producer contract and timing in detail.
+The example producer is **ADVISORY**: it does not establish independently
+trusted workflow/run/artifact provenance. The candidate can edit its own
+workflow or tests. GitHub can enforce the decision posted by the expected App
+without proving that the producer is independent. See
+[ADR-0011](../adr/0011-app-exact-head-provenance.md); no live AUTHORITATIVE
+producer is qualified. A valid OIDC token or push event alone does not qualify
+one. Do not request or upload bearer tokens for this example.
 
-- `ADVISORY`: the bundled pull-request producer does not establish independently
-  trusted workflow provenance. The App check can enforce the evaluated receipt's
-  decision in a disposable pilot, but that is not authoritative provenance.
-- `AUTHORITATIVE`: would require a qualified independently controlled producer
-  with exact repository/head and workflow/run/artifact bindings. A normal PR OIDC
-  token identifies the merge commit rather than the head; a push event alone is
-  not sufficient. [ADR-0011](../adr/0011-app-exact-head-provenance.md) preserves
-  the fail-closed boundary. No live authoritative producer is qualified.
-- Only APPROVED or explicit ACCEPTED_WITH_RISK maps to a successful merge
-  check. REJECTED or BLOCKED maps to failure; an unavailable-evidence check
-  has no receipt. GitHub treats neutral as passing for required checks, so
-  the App does not emit neutral for non-affirmative decisions.
-- The check summary includes the receipt SHA-256, change-set digest and
-  authority when a receipt exists. This is a reference, not retained receipt
-  contents or cryptographic attestation.
+When a PR event arrives before evidence, the App posts a failing check with
+no receipt. The completed `workflow_run` normally triggers automatic
+reevaluation; a later synchronize also reevaluates. Only APPROVED or explicit
+ACCEPTED_WITH_RISK maps to success; REJECTED and BLOCKED fail. GitHub treats
+neutral/skipped required checks as passing, so never substitute them for a
+non-affirmative decision. A receipt digest reference is not retained receipt
+JSON or a cryptographically signed App attestation. See the
+[producer contract](../../examples/app-producer/README.md).
 
-## 6. Known limits
+## 6. Troubleshooting: follow the layers, not guesswork
 
-- Temporary files: each evaluation's evidence bundle is deleted when the evaluation finishes (success, failure, or cancellation); nothing is retained. The worktree cache retains at most 32 revision checkouts, evicting least-recently published entries that no evaluation is using; entries in use by a running evaluation are never evicted. The cache lives in a per-process temporary directory — operating-system temp cleanup reclaims it after exit;
-- Freshness windows and revision checks are implemented by the evaluator; end-to-end token/run/artifact replay and durable receipt/evidence retention remain unqualified/deferred. CLI receipt signing exists (M4, ADR-0006), but the App does not sign its check runs; the check payload carries a receipt digest reference only;
-- the App trusts the machine it runs on: host hardening and secret management are your operational responsibility;
-- one App installation per organization is the tested shape; cross-org trust is untested.
+| Symptom | Diagnose / correct | Confirm |
+| --- | --- | --- |
+| Local connection refused | App process exited, port differs, or port in use. Inspect startup error; use one process, check file paths and matching port. | Unsigned local POST returns 401. |
+| Quick tunnel says connected, public curl DNS error or GitHub 502 | Verify the exact current hostname with `nslookup` and direct HTTPS unsigned POST. Check tunnel still running and target port. Restart once if needed, update GitHub URL. If it still fails, use Option A only for synthetic public data, or Option C. | Latest GitHub signed delivery reaches local App; Smee client confirms POST 200. |
+| GitHub 404 | Direct URL must end `/webhook`; Smee channel URL must not. Check local target path and reverse proxy route. | Local 401, then signed 200. |
+| GitHub 401 invalid signature | Webhook secret mismatch, BOM/newline, or relay altered body/header. Check exact bytes, configured secret, and unchanged raw payload; restart App after correcting file. Never bypass HMAC. | Redeliver signed ping, local 200. |
+| GitHub 500, installation token exchange 401/403 | Check numeric App ID, matching PEM, installation scope, and permissions. Replace/revoke the key via GitHub if needed; restart with correct paths. Do not elevate permissions indiscriminately. | New PR delivery succeeds and correct App posts check. |
+| Delivery succeeds but `assurectl` absent | Confirm actual App delivery, wired mode, installation and subscribed Pull request event. On relay, inspect both hop responses. | PR has `assurectl` check from the App. |
+| Check says evidence unavailable | CI still running or wrong/missing artifact. Check Actions run for exact head, upload name `assurectl-evidence`, envelope/artifact files at ZIP root. Verify completed Workflow run event is delivered; it should reevaluate automatically. | After CI completion check has a receipt or a real rejection. Keep merge blocked until then. |
+| Receipt BLOCKED/INDETERMINATE or stale | Inspect reported revision and contract/policy against base and PR head. The merge SHA is not the head SHA; never recycle a passing artifact from an older revision. | Correct exact-head producer; new assessment, no bypass. |
+| Merge reports expected-source mismatch | Verify specific App selected in required-check rule, correct installation, and check on latest head; same-name status from another source cannot satisfy it. | Correct source and ordinary merge result. |
 
-For the bounded repeat experiment follow [the independent pilot protocol](independent-pilot.md).
+During the live pilot, two quick tunnels registered but DNS/connection failed
+and GitHub reported 502. Switching to Smee restored delivery for the synthetic
+fixture; a previously failed event was redelivered once for setup recovery.
+Later delayed-evidence reevaluation was automatic with no manual replay.
+Record such workarounds and time for the independent pilot; never call them
+unaided results if extra guidance was required.
+
+## 7. Cleanup and operating limits
+
+After recording redacted evidence, stop the App and temporary relay/tunnel;
+uninstall the dedicated App from the synthetic repo and verify zero remaining
+installations, disable webhook Active, revoke the temporary credentials or
+delete the **test-only** registration if no longer needed. GitHub may forbid
+removing the last key; an uninstalled inactive registration has no repository
+installation access. Delete local copies of the PEM/secret and remove any
+clipboard copies. Archive the synthetic repository after closing test PRs and
+saving evidence; do not change the protection of existing repos. Never reuse
+or publish the relay URL, secret, raw proof tokens or private evidence.
+
+The App deletes each downloaded evidence bundle after evaluation. Its
+worktree cache retains at most 32 revision checkouts in a temporary process
+cache directory; active checkouts are not evicted. It does not persist signed
+receipts; local CLI signing is separate. Host hardening, durable evidence
+retention, service availability and end-to-end trusted workflow provenance
+are outside this tested pilot profile. Cross-organization deployment is
+untested. See the [current assurance status](../current-assurance-status.md)
+and [independent adoption protocol](independent-pilot.md).

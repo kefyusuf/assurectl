@@ -1,13 +1,13 @@
 # App producer example
 
 `ci.yml` is a minimal producer workflow for a repository gated by a
-self-hosted AssureCTL App (see `docs/guides/self-hosting.md`). Copy it to
+self-hosted AssureCTL App (see the [webhook setup guide](../../docs/guides/self-hosting.md)). Copy it to
 `.github/workflows/ci.yml` in the gated repository.
 
 ## Prerequisites
 
 - The App installed on the repository, with the `assurectl` check
-  required by branch protection (guide steps 2 and 4). The App needs
+  required by branch protection after its first check appears (guide steps 3 and 4). The App needs
   repository permissions `checks: read & write`, `contents: read`,
   `actions: read`, and `pull_requests: read`, and must be subscribed to
   **Pull request** and **workflow_run** events.

@@ -25,6 +25,17 @@ baseline's synthetic-token statements describe tests, not a qualified
 provider integration. No protocol, production or managed-scope
 capability is promoted by this correction.
 
+## Bounded live integration observation (2026-12-30)
+
+The [maintainer-led live test record](guides/live-pilot-evidence.md) documents
+App build `bcf54e29eed33a342b24f9ac0a43158f43da5c0d`, one disposable public
+synthetic repository, a source-pinned required check, and two real accepted
+merges and four real refused merge attempts (failed, missing, stale and
+wrong-source cases). This is exact-revision operational observation of the
+ADVISORY profile; it does not promote any authority tier, qualify an ongoing
+hosted or production deployment, or change the independent adoption verdict.
+The basis revision and broader capability boundaries in this baseline remain.
+
 ## Authority tiers, distinguished
 
 ADR-0007, ADR-0009, and ADR-0010 define four distinct things that
@@ -35,15 +46,15 @@ summaries often conflate:
 | Local advisory evaluation (`assurectl verify`, no flags) | Workspace inputs evaluated deterministically; authority capped at `ADVISORY` | No |
 | Local trusted-base evaluation (`verify --trusted-base`, ADR-0009) | Contract and project policy resolved from the subject's base revision, so the candidate cannot weaken its own gate; receipt authority `AUTHORITATIVE` **for that local evaluation** | Only together with an independent check poster and branch protection (below) |
 | CI-asserted evaluation (`verify --ci`, reference GitHub Action) | The GitHub Actions runner asserts producer context; receipt authority `CI_ASSERTED`. The runner is inside the candidate repository's workflow machinery | Depends on workflow protection; never independent authority |
-| App-posted check (`assurectl-app`, ADR-0010) | A self-hosted App outside the repository resolves the base gate, can extract CI OIDC claims, and posts the required check. A qualified independently trusted producer is required for AUTHORITATIVE | ADVISORY pilot observed; no qualified live authoritative producer or hosted instance |
+| App-posted check (`assurectl-app`, ADR-0010) | A self-hosted App outside the repository resolves the base gate, can extract CI OIDC claims, and posts the required check. A qualified independently trusted producer is required for AUTHORITATIVE | ADVISORY live pilot observed (bounded disposable fixture); no qualified live authoritative producer or hosted instance |
 | Signed receipt verification (in-toto/DSSE + Ed25519, ADR-0006) | Cryptographic integrity and issuer identity of a receipt against a trusted root. Orthogonal to authority tier: a valid signature proves *who issued this receipt*, not that the evaluation tier was merge-grade | n/a (integrity property) |
 
 Operational fact for *this* repository: branch protection requires the
 GitHub Actions checks `Go 1.26.x`, `Go 1.27.x`, and
 `Verify with own evidence` (reference action, trusted-base). No App-posted
-check is required on this repository, and no live App deployment is
-verified. Claims of live App enforcement anywhere require separate
-deployment evidence.
+check is required on this repository, and no continuing live App deployment
+is qualified. The disposable pilot above is separate deployment evidence
+for its exact revision and configuration only, not this repository.
 
 ## Foundation invariant mapping
 
@@ -54,7 +65,7 @@ tests exist; no live deployment evidence), **Partial**, **Deferred**
 
 | Invariant | ADR / source | Status | Evidence and boundaries |
 |---|---|---|---|
-| INV-001 Independent authority | ADR-0001, ADR-0010 | Partial | Evaluator never self-approves; App-posted independent check implemented and tested with synthetic GitHub data, but no deployment is operationally verified. This repo's gate is CI-asserted reference-action verification under trusted-base resolution |
+| INV-001 Independent authority | ADR-0001, ADR-0010 | Partial | Evaluator never self-approves; App-posted independent check implemented and tested with synthetic GitHub data and observed in a bounded disposable ADVISORY live pilot; no authoritative live deployment is qualified. This repo's gate is CI-asserted reference-action verification under trusted-base resolution |
 | INV-002 Immutable subject binding | ADR-0003 | Implemented + tested | Exact Git base/head object IDs, ambiguity rejection, dirty-worktree detection (`internal/gitsubject`); dogfooding verifies exact PR heads in CI |
 | INV-003 Trusted intent | ADR-0004, ADR-0009 | Implemented + tested (project layer) | Contract resolved from trusted base; organization/protected-control-plane contract authority is Deferred (managed) |
 | INV-004 Trusted policy | ADR-0004, ADR-0009 | Implemented + tested (project layer) | Candidate cannot select a weaker policy; mandatory protocol-baseline layer enforced. Organization policy layer is Deferred (managed) |
@@ -80,7 +91,7 @@ tests exist; no live deployment evidence), **Partial**, **Deferred**
 - Trusted-base marker resolves to the actual base object — **implemented + tested**.
 - Cross-array matching (requirements ↔ evidence, failures ↔ waivers) — **implemented + tested**.
 - CI/OIDC producer identity and protected workflow provenance — **implemented + tested** with synthetic tokens; live workflow protection is operator configuration.
-- Source-pinned GitHub App required checks — **implemented, operationally unverified** (self-hostable App; no hosted deployment, no App check required on this repository).
+- Source-pinned GitHub App required checks — **implemented; observed in the bounded ADVISORY live fixture** (no continuing hosted deployment, no App check required on this repository).
 - in-toto/DSSE signing — **implemented + tested** (Ed25519, ADR-0006); Sigstore keyless (Fulcio/Rekor) — **deferred** (managed).
 - Issuer rotation/revocation — **implemented + tested** (signed roots); retention and audit search — **deferred** (managed).
 - TOCTOU protections — **partial**: exact-revision binding and digest verification at evaluation time; full TOCTOU hardening remains open.
@@ -96,14 +107,16 @@ explicit compatibility policy — none of which is claimed yet.
 
 ## Evidence required before stronger claims
 
-The following claims need separate, exact-revision evidence and owner
-approval; none is made by this baseline:
+The following stronger claims need separate, exact-revision evidence and
+owner approval; the disposable live observation above does not generalize
+to production or other deployments:
 
 - **Production readiness** — supported-version policy, release signing and
   provenance for distributed binaries, operational runbooks exercised in
   anger, and a vulnerability-response track record.
-- **Live App enforcement** — a named deployment, its branch-protection
-  configuration, and observed App-posted checks gating real merges.
+- **Live App enforcement beyond the observed fixture** — a named deployment,
+  its branch-protection configuration, and observed App-posted checks gating
+  real merges; the disposable record satisfies this only for its own scope.
 - **Protocol stability** — the conformance and compatibility work above.
 - **Managed scope** (Sigstore keyless signing, organization policy control
   plane, durable retention/audit search, transparency log) — gated on the

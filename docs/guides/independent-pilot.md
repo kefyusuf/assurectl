@@ -1,6 +1,6 @@
 # Independent self-hosted adoption pilot (#71)
 
-**Status: prepared, not executed.** The first pilot's decision remains Pivot.
+**Status: independent repeat prepared, not executed.** The first pilot's decision remains Pivot. The [maintainer-led live GitHub integration result](live-pilot-evidence.md) confirms technical feasibility, not unaided adoption.
 This guide and [blank record](independent-pilot-record.md) support a repeat
 with a person who did not execute the first pilot. Do not use a guided
 maintenance run as independent adoption evidence. Use the existing
@@ -54,9 +54,26 @@ git commit -m "chore: initialize synthetic pilot"
 git rev-parse HEAD
 ```
 
-Use GitHub to create an empty repository (no initial README) with a unique
-pilot name; push the initial main commit using the repository URL shown
-by GitHub. Record that SHA and consumer link. These instructions create
+Use GitHub to create an empty public repository (no initial README) with a
+unique pilot name; push the initial main commit using the repository URL shown
+by GitHub. Alternatively, from the consumer directory, with the authenticated
+[GitHub CLI](https://cli.github.com/), run the following after confirming the
+account and a new, unique name (`OWNER/PILOT_REPO` is a placeholder):
+
+```bash
+gh auth status
+gh repo view OWNER/PILOT_REPO
+gh repo create OWNER/PILOT_REPO --public --source . --remote origin --push
+gh repo view OWNER/PILOT_REPO --json url,visibility
+git rev-parse HEAD
+```
+
+Only run `gh repo create` after confirming the name is available (the view
+should report the repository does not exist, not an authentication or network
+error). Verify public visibility. If using the web UI, add the exact returned
+HTTPS URL as `origin`, then `git push -u origin main`. Set your own Git author
+identity if Git asks (use GitHub's privacy-preserving noreply address if
+preferred). Record that SHA and consumer link. These instructions create
 only the synthetic fixture. If directory/repository already exists, stop
 rather than overwriting. No credentials, token or real customer content
 should be committed. The template's producer tests the exact head and
@@ -65,16 +82,22 @@ ADVISORY profile.
 
 ## 2. Owner-only work and startup
 
-Using the [self-hosting guide](self-hosting.md), register a test-only GitHub
-App, install it **only** on the disposable repository, configure the webhook,
-and launch the built App using the nominated source SHA. Record owner-only
-time for registration, key/secret files, tunnel and installation separately.
+Return to the AssureCTL source checkout (not the separate consumer directory).
+Follow the [self-hosting and webhook guide](self-hosting.md) in order: build
+from the nominated SHA, prepare the private secret directory, select a webhook
+connection, register the test-only App, start it in wired mode, install it
+**only** on the disposable repository, and verify the signed delivery.
+The guide contains separate PowerShell and Bash commands, permission/event
+settings, and a troubleshooting table. If a temporary tunnel fails DNS or
+returns 502, use the documented Smee alternative only for the public
+synthetic fixture or a controlled endpoint. Record any workaround and time.
+Record owner-only time for registration, key/secret files, tunnel and installation separately.
 Keep credentials outside the repository; record no private tunnel URLs or
 secrets. A tunnel may be needed for GitHub delivery, but use no paid service.
 Do not ask the operator to grant broader permissions than the guide.
 
-Confirm readiness as described in the guide. Owner may perform account-only
-steps; the operator must follow only the published docs, not live coaching.
+Confirm both local readiness and actual signed delivery as described in the
+guide. Owner may perform account-only steps; the operator must follow only the published docs, not live coaching.
 Any extra instruction/help is recorded as assistance. If setup is blocked,
 record the first blocker and stop rather than relaxing the gate.
 

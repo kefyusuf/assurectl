@@ -20,7 +20,7 @@ AssureCTL is an open, deterministic, revision-bound assurance authority for soft
 - `assurectl init` for migration producer scaffolding;
 - a dogfooding gate: this repository's own PRs are verified blocking under the base's gate.
 
-The [App producer profile](docs/adr/0011-app-exact-head-provenance.md) is ADVISORY; no live authoritative producer is qualified. The independent adoption pilot remains Pivot.
+The [App producer profile](docs/adr/0011-app-exact-head-provenance.md) is ADVISORY; no live authoritative producer is qualified. The independent adoption pilot remains Pivot. A [maintainer-led live GitHub test](docs/guides/live-pilot-evidence.md) demonstrated actual App-source-pinned merge enforcement on a disposable public fixture (two accepted merges and four refused attempts). This is not a qualified AUTHORITATIVE producer or independent adoption result.
 
 Not production-ready. Sigstore keyless signing, transparency logs, retention storage, and organization policy control planes are managed-scope items not yet implemented.
 
@@ -60,7 +60,35 @@ verification verdict   completion decision
 
 ## Claim boundary
 
-AssureCTL does **not** claim that evaluated software is correct, secure, bug-free, complete in every possible sense, or production-ready. A future receipt will state only that an identified subject was evaluated under an identified contract and policy using identified evidence.
+AssureCTL does **not** claim that evaluated software is correct, secure, bug-free, complete in every possible sense, or production-ready. A receipt states only that an identified subject was evaluated under an identified contract and policy using identified evidence.
+
+## Quick start: choose your path
+
+| Goal | Start here |
+| --- | --- |
+| Evaluate local evidence | [Build and test](#build-and-test), then `assurectl verify --help` and the [examples](examples/) |
+| Try the GitHub App on one disposable repository | [Self-hosting and webhook setup](docs/guides/self-hosting.md) (Windows PowerShell and Linux/macOS/Git Bash) |
+| Produce the evidence artifact in GitHub Actions | [App producer example](examples/app-producer/README.md) |
+| Run the independent adoption test | [Step-by-step pilot](docs/guides/independent-pilot.md) and [record template](docs/guides/independent-pilot-record.md) |
+
+**GitHub App in five steps:**
+
+1. Build the App and create a synthetic public consumer from the fixture.
+2. Choose a webhook connection (Smee for public synthetic events only, a
+   temporary Quick Tunnel, or an endpoint under your control), generate a
+   separate webhook secret, and register a private GitHub App.
+3. Grant only the documented permissions; start the wired App, install it on
+   that single repository and validate an actual signed webhook delivery.
+4. Open a passing PR, confirm the `assurectl` check, and require it on `main`
+   from the specific App source with bypass disabled.
+5. Try a failing PR and delayed evidence using the pilot guide; verify actual
+   merge refusals and later success, then uninstall and archive the fixture.
+
+The [webhook troubleshooting table](docs/guides/self-hosting.md#6-troubleshooting-follow-the-layers-not-guesswork)
+explains DNS/502 failures, wrong secrets, missing artifacts, and expected-source
+mismatches. The [live test record](docs/guides/live-pilot-evidence.md) shows
+which claims were actually observed. Start with the disposable profile; do
+not treat an ADVISORY green check as production-grade producer provenance.
 
 ## Build and test
 
